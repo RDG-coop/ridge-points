@@ -3,7 +3,10 @@
 Where things stand, on one page. Open issues on GitHub are the backlog (labels `bug`, `watch`, `future`,
 `needs Fen`). What each version did: `docs/CHANGELOG.md`. Decisions: `docs/DECISIONS.md`.
 
-## Now (0.8.9.3, built 2026-12-22)
+## Now (0.8.9.4, built 2026-12-22)
+
+0.8.9.4: no longer marked experimental, and offered through RDG's plugin repository (`RDG-coop/RDG-Plugins`). The
+plugin works as 0.8.9.2.
 
 0.8.9.3: the repository moved to `RDG-coop/ridge-points` (public, history not carried over), with private details
 taken out first. The plugin works as 0.8.9.2.

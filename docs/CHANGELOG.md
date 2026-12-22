@@ -4,6 +4,14 @@ What each version did, newest first. Moved out of `docs/STATUS.md` on 2026-12-16
 "Now (x)" headings becoming plain versions). The engine's decisions are in `engine/docs/DECISIONS.md`.
 
 
+## 0.8.9.4 (2026-12-22)
+
+- **No longer marked experimental**, and offered through RDG's plugin repository: add
+  `https://rdg-coop.github.io/RDG-Plugins/qgis/plugins.xml` once in QGIS (*Plugins › Manage and Install Plugins ›
+  Settings*), then install and update from there (`docs/INSTALLING.md`). Installing from a zip still works.
+- `docs/MAINTAINING.md`: what a release must keep to for the plugin repository; the maintainers' Claude publishes
+  the releases. The plugin works exactly as 0.8.9.2.
+
 ## 0.8.9.3 (2026-12-22)
 
 - **The repository moved to RDG's organisation, `RDG-coop/ridge-points`, and is public.** Its history was not carried
