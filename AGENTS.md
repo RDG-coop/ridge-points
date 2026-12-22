@@ -21,8 +21,9 @@ with no engine installed.
 
 ## Rules for everyone
 
-1. **Only Fen merges into `main` and releases.** The repository is `RDG-coop/ridge-points`; everyone, the
-   maintainers included, forks it, works on a branch and opens a pull request into its `main`.
+1. **Only the maintainers merge into `main` and release.** The repository is `RDG-coop/ridge-points`; everyone,
+   the maintainers included, forks it, works on a branch and opens a pull request into its `main`. Fen merges
+   contributors' pull requests; the maintainers' Claude merges its own builds' (`docs/MAINTAINING.md`).
 2. **A brief on every pull request** (`docs/briefs/`, the contract below).
 3. **No private information in the repository**, for anyone: no email addresses (use GitHub's private noreply
    address for commits), no client or site names (the docs and tests use neutral site names: Farmhouse,
