@@ -26,6 +26,8 @@ the original order kept within a day); before 0.8, the list from `docs/STATUS.md
 
 | Date | Decision | Why |
 |---|---|---|
+| 261222 | **Ridge Points is no longer marked experimental, and releases reach people through RDG's plugin repository** (`RDG-coop/RDG-Plugins`, read daily from the newest release); installing from a zip stays. | Fen: "Both can be stable" (brief `2026-12-22-fenjoh-plugin-repository.md`, pull request 14). |
+| 261222 | **The maintainers' Claude publishes the releases**, once a build has results, unless Fen says otherwise. | Fen, 2026-12-21: "build all the way thru to the zips and release." |
 | 261222 | **The maintainers' Claude merges its own builds' pull requests** into `RDG-coop/ridge-points` `main`, once the full tests pass; contributors' pull requests stay Fen's to merge. | Fen: "You merge them." |
 | 261222 | **The repository is `RDG-coop/ridge-points`, public; history not carried over.** The personal one is kept, unused, as `ridge-points-archive`. Everyone works on a fork and opens a pull request. | Fen: "We're moving the repository over to our organizational github repository… We're ok with losing the git history." |
 | 261221 | **Path correction fits every return, and the height correction keeps each return's two passes together** (engine D41). Lowering the cut limit stays a last resort, offered in Post Processing › A (Fen). | Fen's Farmhouse wall doubled 1 ft inside one scan; of seven variants this one left 0.29 ft at worst (was 1.05). |

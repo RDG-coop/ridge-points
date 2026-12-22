@@ -36,8 +36,9 @@ Contributors don't need this; it is how the maintainers build, review and releas
    full tests pass (Fen, 2026-12-22: "You merge them"; before the move, 2026-12-16: "automatically merge with main at
    the end of a build"). Contributors' pull requests are Fen's to merge. Fen deletes old branches himself.
 10. **Clear the test data** (Disk space, below), before the build is called finished.
-11. **Release**: Fen publishes it on GitHub (tag `v<version>` on `main`, the zip attached) from plain-language notes
-    the maintainers' Claude writes.
+11. **Release**: the maintainers' Claude publishes it on `RDG-coop/ridge-points` (tag `v<version>` on `main`, the zip
+    attached, plain-language notes) once the build has results (Fen, 2026-12-21: "build all the way thru to the zips
+    and release"), unless Fen says otherwise for that build.
     RDG's plugin repository (`RDG-coop/RDG-Plugins`) then offers the release to everyone who uses it, by itself: it
     reads the newest published release every day at 06:00 UTC (sooner: its Actions tab, Run workflow). For that:
     - **Attach the zip from `tools/build.py`, its name unchanged (`ridge_points-*.zip`).** One missing or
