@@ -1,0 +1,31 @@
+[project]
+name = "points_core"
+version = "0.8.9.3"
+description = "Ridge Points: the core (finding objects in point clouds) and the scan engine, both QGIS-free."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["core/tests"]
+pythonpath = ["core/src", "core/tests"]
+
+[tool.ruff]
+line-length = 118
+target-version = "py311"
+# engine/src/points_engine/scan is the scan pipeline as it was written in the studio repository
+# (its own style); it is brought to this style module by module as each is touched.
+extend-exclude = [
+    "qgis/ridge_points/points_core",
+    "qgis/ridge_points/points_engine",
+    "dist",
+    "engine/src/points_engine/scan",
+    "engine/blender",
+    "engine/tests",
+]
+
+[tool.ruff.lint]
+# S110 / S112: a handler that only passes or continues hides failures (never fail silently).
+select = ["E", "F", "W", "I", "B", "UP", "S110", "S112"]
+ignore = ["E741", "B008", "UP007", "B905"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["points_core", "points_engine", "ridge_points"]

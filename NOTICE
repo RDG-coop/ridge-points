@@ -1,0 +1,56 @@
+Ridge Points
+Copyright (C) 2026 Regenerative Design Group (RDG) and the Ridge Points contributors
+
+Ridge Points is free software: you can redistribute it and/or modify it under the terms of the GNU General
+Public License, version 3 (GPL-3.0), as published by the Free Software Foundation. It is distributed in the
+hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See LICENSE for the full text.
+
+Attribution: if you pass Ridge Points on, or something built on it, keep this NOTICE and say that it comes from
+Ridge Points by Regenerative Design Group (https://github.com/RDG-coop/ridge-points).
+
+
+What Ridge Points uses, and their licences
+==========================================
+
+None of these is copied into this repository; each is used where it is installed, or downloaded at the
+person's request. All are compatible with the GPL-3.0.
+
+Inside QGIS (installed with QGIS):
+  QGIS                GPL-2.0-or-later     (Ridge Points is a QGIS plugin)
+  PDAL                BSD-3-Clause
+  GDAL/OGR            MIT
+  PROJ                MIT
+  NumPy               BSD-3-Clause
+  SciPy               BSD-3-Clause
+
+Downloaded when the person asks (the panel's Dependencies):
+  roofer (3DBAG, TU Delft)      its own licence, shipped with its download (building roofs)
+  micromamba                    BSD-3-Clause (installs the scan engine's own Python)
+
+The scan engine's own Python environment:
+  Python                        PSF-2.0
+  NumPy, SciPy                  BSD-3-Clause
+  pyproj                        MIT
+  laspy                         BSD-2-Clause
+  lazrs-python                  MIT
+  Pillow                        MIT-CMU
+  GDAL                          MIT
+  rosbags                       Apache-2.0
+  KISS-ICP                      MIT
+  Open3D                        MIT
+  pye57                         MIT
+  GTSAM (optional)              BSD-2-Clause
+
+Optional add-ons, installed by the person if wanted:
+  COLMAP                        BSD-3-Clause (camera refinement)
+  PCL                           BSD-3-Clause (smoothing)
+  Brush                         Apache-2.0 (Gaussian splats)
+  torch, torchvision            BSD-3-Clause (masks of people in photos; model weights trained on COCO)
+  Blender                       GPL-2.0-or-later (the scripts in engine/blender run inside it)
+
+Data
+====
+Ridge Points carries no third-party data. Airborne lidar it downloads (USGS 3DEP, through the National Map) is
+public domain in the United States. Point clouds and results made from a person's own scans are theirs, and are
+never part of this repository.

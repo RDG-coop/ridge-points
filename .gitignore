@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+qgis/ridge_points/points_core/
+qgis/ridge_points/points_engine/
+qgis/ridge_points/field_guide.md
+qgis/ridge_points/LICENSE
+qgis/ridge_points/NOTICE
+# RDG's scans are private: never commit point clouds or results from them
+*.laz
+*.las
+*.tif
+*.gpkg
+!core/tests/data/golden_contract6.gpkg
+work/
+# roofer writes its log where it runs
+roofer.log.json

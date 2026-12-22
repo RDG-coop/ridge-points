@@ -1,0 +1,32 @@
+# The checks on every pull request (the outside review's P5): the core's tests on made-up clouds (PDAL and roofer stood
+# in for), the docs check, the private-words check and the lint. The scan engine's tests need KISS-ICP and Open3D and
+# stay with the maintainers (docs/MAINTAINING.md).
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          python-version: "3.12"
+          channels: conda-forge
+          auto-activate-base: false
+          activate-environment: rp
+      - name: GDAL, PDAL's Python and the test tools
+        shell: bash -el {0}
+        run: conda install -y -c conda-forge gdal python-pdal numpy scipy laspy lazrs-python pytest ruff shapely pyproj
+      - name: Lint
+        shell: bash -el {0}
+        run: ruff check . && ruff format --check .
+      - name: Docs and private words
+        shell: bash -el {0}
+        # (the maintainers' list of private words is kept outside the repository: on GitHub the check has none)
+        run: python tools/check_docs.py && python tools/check_private.py
+      - name: Core tests
+        shell: bash -el {0}
+        run: python -m pytest -q core/tests
