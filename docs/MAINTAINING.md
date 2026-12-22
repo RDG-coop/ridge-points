@@ -32,8 +32,9 @@ Contributors don't need this; it is how the maintainers build, review and releas
 8. **Deliver**: the zip (`python tools/build.py`) with a numbered list of what to check, and what was not tested.
 9. **Pull request**: push `build/<version>` to Fen's fork and open a pull request into `main` of
    `RDG-coop/ridge-points` (since 2026-12-22 the organisation's repository is the one everyone works from; Fen's own
-   account holds his fork). It is merged on Fen's word (before the move, Fen, 2026-12-16: "automatically merge with
-   main at the end of a build"); Fen deletes old branches himself.
+   account holds his fork). The maintainers' Claude merges its own pull request at the end of the build, once the
+   full tests pass (Fen, 2026-12-22: "You merge them"; before the move, 2026-12-16: "automatically merge with main at
+   the end of a build"). Contributors' pull requests are Fen's to merge. Fen deletes old branches himself.
 10. **Clear the test data** (Disk space, below), before the build is called finished.
 11. **Release**: Fen publishes it on GitHub (tag `v<version>` on `main`, the zip attached) from plain-language notes
     the maintainers' Claude writes.
