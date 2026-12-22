@@ -2,11 +2,12 @@
 
 ## Installing a release (for anyone trying it)
 
-1. **Download the plugin**: on GitHub, open *Releases* (right-hand side of the repository page),
-   pick the newest, and download `ridge_points-X.Y.Z.zip` under *Assets*. Don't unzip it.
-2. **Install in QGIS** (3.34 or newer, including QGIS 4): *Plugins › Manage and Install Plugins ›
-   Install from ZIP*, choose the zip, *Install Plugin*. (Experimental plugins may need *Settings ›
-   Show also experimental plugins* ticked.) If you had Ridge-PCC (0.6 or before), uninstall it first:
+1. **Add RDG's plugin repository** to QGIS (3.34 or newer, including QGIS 4), once: *Plugins › Manage and
+   Install Plugins › Settings › Add*, with the URL
+   `https://rdg-coop.github.io/RDG-Plugins/qgis/plugins.xml`.
+2. **Install**: on the *All* tab, search for RidgePoints, *Install Plugin*. (Or from a zip: download
+   `ridge_points-X.Y.Z.zip` from the newest of the GitHub repository's *Releases*, don't unzip it, and use
+   *Install from ZIP*.) If you had Ridge-PCC (0.6 or before), uninstall it first:
    RidgePoints replaces it.
 3. **Open the panel**: click the Ridge Points button in the toolbar (or *Plugins › RidgePoints*).
    *Advanced › Dependencies* lists anything missing on this computer, each with a button that
@@ -33,7 +34,8 @@
 If something goes wrong, *Advanced › Diagnostics › Copy diagnostics* and paste it into your message (in a GitHub
 issue, shorten the paths first: they can show your computer's folders).
 
-To update: *Update from zip…* at the bottom of the panel, or install the newer zip as above.
+To update: *Plugins › Manage and Install Plugins › Upgradeable*. For a build that is not released yet, *Update from
+zip…* at the bottom of the panel.
 
 ### Before you run it
 

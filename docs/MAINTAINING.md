@@ -38,6 +38,12 @@ Contributors don't need this; it is how the maintainers build, review and releas
 10. **Clear the test data** (Disk space, below), before the build is called finished.
 11. **Release**: Fen publishes it on GitHub (tag `v<version>` on `main`, the zip attached) from plain-language notes
     the maintainers' Claude writes.
+    RDG's plugin repository (`RDG-coop/RDG-Plugins`) then offers the release to everyone who uses it, by itself: it
+    reads the newest published release every day at 06:00 UTC (sooner: its Actions tab, Run workflow). For that:
+    - **Attach the zip from `tools/build.py`, its name unchanged (`ridge_points-*.zip`).** One missing or
+      renamed stops the updates of every plugin in that repository until it is put right.
+    - **The version inside the zip must be new**: QGIS and Blender compare that, not the tag.
+    - A draft is not read. A pre-release is offered as experimental.
 
 ## Disk space
 

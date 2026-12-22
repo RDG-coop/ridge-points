@@ -13,5 +13,5 @@ tracker=https://github.com/RDG-coop/ridge-points/issues
 category=Analysis
 hasProcessingProvider=no
 tags=lidar,point cloud,trees,buildings,roofs,ground,pdal
-experimental=True
+experimental=False
 icon=icons/ridgepoints.png
