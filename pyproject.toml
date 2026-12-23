@@ -1,6 +1,6 @@
 [project]
 name = "points_core"
-version = "0.8.9.8"
+version = "0.8.9.9"
 description = "Ridge Points: the core (finding objects in point clouds) and the scan engine, both QGIS-free."
 requires-python = ">=3.11"
 

@@ -187,6 +187,14 @@ SECTIONS = (
         parent="elements",
     ),
     Section(
+        "run_photo",
+        "Ground Photo",
+        "A map picture of the ground from straight above, made from the scanner's own photos, as the last step of a "
+        "run. Off: make it any time under Step 6 › D.",
+        parent="optional",
+        check="ground_photo",
+    ),
+    Section(
         "mesh",
         "Mesh (Experimental)",
         "A surface mesh of each ground scan built from a recording (the engine's mesh stage). Slow, and the "
@@ -267,6 +275,10 @@ TOPS = tuple(x.key for x in SECTIONS if not x.parent)  # only one of these is op
 OPEN = ("inputs", "scans", "site", "elements")  # the carets open at first
 DONE, CAUTION = "\u2705", "\u26a0\ufe0f"  # the green check box and the caution sign after a title
 NOT_BUILT = "Not in the panel yet: its place is kept here. The scan engine has the stages for it."
+PHOTO_NOTE = (
+    "Made last in a run, from Raven recordings: a GeoTIFF beside the final ground scan, and a layer, Ground photo. "
+    "A few minutes, and only when the scans or the ground changed."
+)
 MESH_NOTE = (
     "Experimental. A surface mesh of each scan built from a Raven recording, in feet, in the scan's own local "
     "coordinates (for Blender, not for the map). Buildings come out well, thin things and plants poorly. A few "
@@ -644,6 +656,7 @@ DEFAULTS = {
     "forest_crowns": "trunks",  # (Fen 261219: by default, with the other as an option)
     "min_span": 8.0,
     "trace_top": 40.0,
+    "ground_photo": True,  # (Fen 261223: "Can you make it a default for a run? Keep in post also")
     "mesh": False,
     "mesh_detail": "11",
     "mesh_texture": False,

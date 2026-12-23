@@ -317,3 +317,10 @@ Checked on the workstation (tests, and the panel drawn in QGIS off screen); the 
    picture is on the map, the clouds switched off, and `<code>_ground_photo.tif` is beside the final ground scan.
 3. Zoom in on paving: joints should be sharp. Check it against the final ground scan (coloured by *Colour*) at a corner.
 4. Try **Stop** part way: the last picture, if there was one, stays.
+
+## 22. For 0.8.9.9 (261223)
+
+1. **Step 2** has Ground Photo, ticked. Press Run on a site: the last step is "Making the ground photo", and afterwards
+   Ground photo is among the layers, not ticked.
+2. Run again with nothing changed: it says the ground photo is as it was, and takes no time over it.
+3. Press Stop during that step: the rest of the results load as usual.

@@ -313,6 +313,8 @@ class RunStep:
             pace=pace,
             find_minutes=self.inputs.get("find_minutes"),
             write_rate=self._setting(self.WRITE_KEY),
+            photo=find and bool(v.get("ground_photo", True)) and bool(self.inputs["recordings"]),
+            photo_minutes=self.inputs.get("photo_minutes"),
         )
 
     @staticmethod
@@ -695,11 +697,17 @@ class RunStep:
         if self.task is not None:
             done = float(self.task.progress())
             spent = (time.time() - self.find_started) / 60
-            at = self.overall.finding(done, spent, self.task.text) if self.overall else None
+            photo = self.task.photo_done  # (None until everything is found)
+            if photo is None:
+                at = self.overall.finding(done, spent, self.task.text) if self.overall else None
+            else:
+                done = photo
+                spent = (time.time() - self.task.found_at) / 60
+                at = self.overall.photo(done, spent) if self.overall else None
             self._show_where(at)
             self.progress.setValue(int(100 * at["fraction"] if at else done))
             self.step.setText(self.task.text)
-            self.rolling.step(f"{self.task.progress():.0f}% {self.task.text}")
+            self.rolling.step(f"{done:.0f}% {self.task.text}")
 
     def _match_vertical_crs(self, cloud):
         """The QGIS project's vertical system in the run's height unit (Fen 261216: the project's was NAVD88 in
@@ -750,7 +758,10 @@ class RunStep:
             self.inputs["last_outputs"] = task.job.outputs
             self.inputs.pop("rerun", None)  # found again on the scan as it now is
             # (the longer of this run and the last: a run that used finished parts again says little)
-            spent = round((time.time() - self.find_started) / 60, 1)
+            found = task.found_at or time.time()
+            spent = round((found - self.find_started) / 60, 1)
+            if task.photo and not task.photo.get("kept"):
+                self.inputs["photo_minutes"] = round((time.time() - found) / 60, 1)
             self.inputs["find_minutes"] = max(spent, float(self.inputs.get("find_minutes") or 0))
             self._save()
             self.__dict__.pop("let_go", None)
@@ -759,7 +770,9 @@ class RunStep:
             warns = len(task.report.warnings)
             left = P.left_out_text(task.inputs.get("left_out") or [], len(self.inputs["recordings"]))
             check = f"{warns} thing{'s' if warns != 1 else ''} to check in the report." if warns else ""
-            self.say(" ".join(x for x in ("Done.", left, check) if x), bool(left))
+            photo = "The ground photo is made: tick Ground photo in the Layers panel to see it." if task.photo else ""
+            self._show_photo_state()
+            self.say(" ".join(x for x in ("Done.", left, photo, check) if x), bool(left))
         else:
             self._take_back()
             self._refresh_status()

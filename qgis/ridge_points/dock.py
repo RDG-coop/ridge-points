@@ -234,7 +234,7 @@ class RidgePointsDock(InputsStep, AssessStep, RunStep, ResultsStep, PostStep, Ad
                 self._inputs_top()  # the project folder, code, boundary and surveyed points, above the scans
             if not sec.built:
                 box.layout().addWidget(panel_qt.note_label(P.NOT_BUILT, sec.hint))
-        for key, note in (("mesh", P.MESH_NOTE), ("splat", P.SPLAT_NOTE)):
+        for key, note in (("run_photo", P.PHOTO_NOTE), ("mesh", P.MESH_NOTE), ("splat", P.SPLAT_NOTE)):
             self.boxes[key].layout().addWidget(panel_qt.note_label(note, self.boxes[key].toolTip()))
         form = panel_qt.form_layout()
         self.brush_file = QgsFileWidget()

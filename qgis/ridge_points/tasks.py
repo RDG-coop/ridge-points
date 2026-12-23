@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 from qgis.core import (
@@ -80,6 +81,7 @@ class RunTask(QgsTask):
         self.text = "Starting"
         self.job = None
         self.error = None
+        self.found_at = self.photo_done = self.photo = None  # when all was found; the ground photo: percent, result
         from .points_core.report import Report
 
         self.report = Report()
@@ -140,6 +142,9 @@ class RunTask(QgsTask):
                 delivered={"scan_paths": self.inputs.get("scan_paths") or ""},  # (contract 6.0's list)
             )
             self.job.run()
+            self.found_at = time.time()
+            if v.get("ground_photo", True) and dirs:
+                self._ground_photo(dirs["scan"])
             if out and not v.get("keep_working", False):  # (Fen 261219: deleted once a run has finished)
                 self.text = "Clearing the working files"
                 self._clear_working(out)
@@ -152,6 +157,47 @@ class RunTask(QgsTask):
             self.error = f"Something went wrong: {e} (Advanced › Diagnostics › Copy diagnostics, and send it to RDG)"
             self.report.warn(traceback.format_exc())
         return False
+
+    def _ground_photo(self, scans_dir):
+        """The ground photo, last (Fen 261223: "make it a default for a run"). Never in the way of a run that has
+        finished: what can't be made, or was stopped, is said."""
+        from .points_core import groundphoto
+
+        work = engine.work_folder(scans_dir)
+        if not os.path.isfile(os.path.join(work, "merged", "DONE.json")):
+            self.report.info("No ground photo: it is made from Raven recordings' photos, and none are in this run.")
+            return
+        later = "The rest of the run is complete; Step 6 › D makes the ground photo any time."
+        out, name = self.job.outputs, self.inputs.get("name")
+        self.photo_done = 0.0
+
+        def progress(pct, text):
+            self.photo_done, self.text = float(pct), f"The ground photo: {text[:1].lower()}{text[1:]}"
+
+        try:
+            if not name:
+                from .points_core import names
+
+                name = names.site_of(out.get("gpkg") or "site")
+            made = groundphoto.make(
+                work, scans_dir, name, out.get("ground"), out.get("gpkg"), progress, self.isCanceled, again=False
+            )
+        except Exception as e:  # (its own words, or whatever went wrong: the results stand)
+            if self.isCanceled():
+                self.report.skipped(f"The ground photo was stopped. {later}")
+            else:
+                self.report.warn(f"The ground photo wasn't made: {e} {later}")
+            return
+        self.photo = made
+        if made.get("kept"):
+            self.report.info("The ground photo is as it was: nothing it is made from has changed.")
+            return
+        self.report.info(
+            f"Ground photo: {Path(made['path']).name}, {made['acres']:.2f} acres at "
+            f"{made['pixel_in']:.1f} in a pixel."
+        )
+        if made.get("without_photos"):
+            self.report.info(f"Not in the ground photo, as they have no photos: {', '.join(made['without_photos'])}.")
 
     def _clear_working(self, out):
         """Never in the way of a run that has finished: what can't be cleared is said."""

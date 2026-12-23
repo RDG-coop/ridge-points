@@ -131,3 +131,16 @@ def test_writing_a_labelled_cloud_has_a_timed_estimate():
     assert O.lines(late, T0)[1].endswith(
         "(taking longer than expected, still writing (PDAL shows no progress while it writes))"
     )
+
+
+def test_the_ground_photo_is_the_last_step():
+    """Fen 261223: made by default in a run."""
+    o = O.Overall([("A", 2)], photo=True, find_minutes=6, photo_minutes=4)
+    assert o.steps[-1].key == "photo" and O.Overall(photo=True).steps[-1].minutes == O.PHOTO_MIN
+    at = [o.finding(0, 0), o.finding(99, 6), o.photo(0, 0), o.photo(50, 2), o.photo(100, 4)]
+    assert [a["step"] for a in at] == [3, 6, 7, 7, 7] and {a["of"] for a in at} == {7}
+    assert [a["fraction"] for a in at] == sorted(a["fraction"] for a in at) and at[1]["fraction"] < 0.9
+    assert at[0]["minutes"] == pytest.approx(10) and at[1]["minutes"] == pytest.approx(4, abs=0.2)
+    assert at[3]["minutes"] == pytest.approx(2) and at[4]["minutes"] == 0
+    assert O.Overall(photo=True).finding(2, 0.1)["minutes"] is None  # never timed here: not guessed
+    assert O.Overall().photo(10, 1) is None

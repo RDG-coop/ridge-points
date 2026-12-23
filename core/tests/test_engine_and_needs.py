@@ -146,6 +146,7 @@ def test_the_project_folder_and_code_name_everything():
     assert inside["scans"] == inside["site"] == inside["settings"] == "inputs"
     assert [title[k] for k in keys if inside[k] == "optional"] == [
         "Categorize Elements (Experimental)",
+        "Ground Photo",
         "Mesh (Experimental)",
         "Gaussian Splat (Experimental)",
     ]
@@ -160,7 +161,14 @@ def test_the_project_folder_and_code_name_everything():
     assert P.MESH_NOTE.startswith("Experimental") and P.SPLAT_NOTE.startswith("Experimental")
     band = next(f for f in P.FIELDS["inputs_adv"] if f.key == "blend_band")
     assert "airborne scan's ground" in band.note
-    assert {s.key for s in P.SECTIONS if s.check} == {"elements", "buildings", "trees", "mesh", "splat"}
+    assert {s.key for s in P.SECTIONS if s.check} == {
+        "elements",
+        "buildings",
+        "trees",
+        "run_photo",
+        "mesh",
+        "splat",
+    }
     assert all(s.built for s in P.SECTIONS)
     assert not any(f.key in ("buildings", "trees") for fs in P.FIELDS.values() for f in fs)  # the carets' boxes
 
