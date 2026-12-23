@@ -21,6 +21,14 @@ def _small_circles(renderer):
         pass
 
 
+def _trunk_brown(layer):
+    """The DBH circles filled brown with a dark edge, so a trunk a foot wide can be seen."""
+    from qgis.core import QgsFillSymbol, QgsSingleSymbolRenderer
+
+    look = {"color": "139,90,43,200", "outline_color": "70,40,15", "outline_width": "0.3"}
+    layer.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(look)))
+
+
 def _hillshade(layer):
     """A ground raster shown as a hillshade (Fen 261220: "can terrain always be displayed in hillshade first?"): lit
     from several directions, heights as they are (the grids' heights and positions are in the same unit)."""

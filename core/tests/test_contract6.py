@@ -25,7 +25,7 @@ def test_a_projects_run_lists_every_file_it_made_with_no_full_paths(tmp_path):
     )  # fmt: skip
     job.run()
     [info] = gpkg.rows(job.outputs["gpkg"], "run_info")
-    assert (info["contract_version"], info["contract_minor"]) == (6, 0)
+    assert (info["contract_version"], info["contract_minor"]) == (6, 1)
     out = json.loads(info["outputs"])
     roles = {o["role"]: o["path"] for o in out}
     assert roles["categories"] == os.path.basename(job.outputs["gpkg"])
