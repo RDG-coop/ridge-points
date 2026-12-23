@@ -350,6 +350,26 @@ def _tree_slab_stages(id_rasters: dict, tree_slabs) -> list:
     return stages
 
 
+AT_A_BUILDING = (3, 4, 6)  # the classes kept where a building goes on past the boundary's line
+
+
+def _and_over_the_line(stages: list, also: str) -> list:
+    """The stages, and after them the points of another labelled cloud (also) taken in: the parts of buildings that
+    stand past the boundary's line (site_clouds). Its low and medium points come too, since the foot of a wall seen
+    from far off is classed so, inside the line as well; its ground, noise and trees over the roof don't."""
+    stages[-1]["tag"] = "inside"
+    return stages + [
+        {"type": "readers.las", "filename": str(also), "tag": "past_the_line"},
+        {
+            "type": "filters.expression",
+            "expression": " || ".join(f"Classification == {k}" for k in AT_A_BUILDING),
+            "inputs": ["past_the_line"],
+            "tag": "buildings",
+        },
+        {"type": "filters.merge", "inputs": ["inside", "buildings"]},
+    ]
+
+
 def final(
     smoothed: str,
     labelled: str,
@@ -359,14 +379,18 @@ def final(
     rules: LabelRules,
     tree_slabs=None,
     spacing: float = 0.04,
+    crop: str | None = None,
+    also: str | None = None,
 ):
     """Pipeline: the final ground-scan cloud (Fen 261215: "make the final cloud the smoothed"): the scan engine's
     smoothed copy (each scan's noise taken out, one scan per 3 cm spot), each point given the class of the nearest
     point of the labelled cloud (filters.neighborclassifier), its height above the same ground, and its
     BuildingID and TreeID from the same rasters as the labelled cloud. Points closer than `spacing` (the CRS's
-    units; half an inch) to one already kept are left out: the same spot measured again adds nothing."""
+    units; half an inch) to one already kept are left out: the same spot measured again adds nothing.
+    crop: a polygon (WKT) outside which points are left out; also: as in label."""
     stages = [
         {"type": "readers.las", "filename": str(smoothed)},
+        *([{"type": "filters.crop", "polygon": crop}] if crop else []),
         # points piled on one spot (a walk passing a wall again and again): one kept per half inch (Fen 261215)
         {"type": "filters.sample", "radius": float(spacing)},
         {"type": "filters.assign", "value": "Classification = 1"},
@@ -389,6 +413,8 @@ def final(
         extra.append("TreeID=uint32")
     if assigns:
         stages.append({"type": "filters.assign", "value": assigns})
+    if also:
+        stages = _and_over_the_line(stages, also)
     stages.append(
         {
             "type": "filters.stats",
@@ -410,11 +436,16 @@ def label(
     wall_cells=None,
     structures=None,
     roof_tops=None,
+    crop: str | None = None,
+    also: str | None = None,
 ):
     """Pipeline: the labelled cloud. IDs sampled from rasters (filters.colorization; TreeID band by
     band from tree_slabs, each for its slab of heights), classes set by height and IDs
-    (filters.assign), written as COPC with TreeID / BuildingID (uint32)."""
+    (filters.assign), written as COPC with TreeID / BuildingID (uint32). crop: a polygon (WKT) outside which points
+    are left out; also: another labelled cloud, whose points at buildings are taken in (_and_over_the_line)."""
     stages = [{"type": "readers.las", "filename": str(src)}]
+    if crop:
+        stages.append({"type": "filters.crop", "polygon": crop})
     id_rasters = dict(id_rasters)
     for dim, tif in id_rasters.items():
         stages.append({"type": "filters.colorization", "raster": str(tif), "dimensions": f"{dim}:1:1.0"})
@@ -467,6 +498,8 @@ def label(
         )
         extra.append("TreeID=uint32")
     stages.append({"type": "filters.assign", "value": assigns})
+    if also:
+        stages = _and_over_the_line(stages, also)
     stages.append(
         {
             "type": "filters.stats",
@@ -475,7 +508,11 @@ def label(
             "count": "Classification",
         }
     )
-    stages.append({"type": "writers.copc", "filename": str(dst), "forward": "all", "extra_dims": ",".join(extra)})
+    if str(dst).lower().endswith(".copc.laz"):
+        stages.append({"type": "writers.copc", "filename": str(dst), "forward": "all", "extra_dims": ",".join(extra)})
+    else:  # a working file (it may come out empty, which a COPC file can't be)
+        out = {"type": "writers.las", "filename": str(dst), "minor_version": 4, "forward": "all"}
+        stages.append({**out, "extra_dims": ",".join(extra)})
     return stages
 
 

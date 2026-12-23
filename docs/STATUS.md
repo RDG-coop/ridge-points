@@ -3,10 +3,10 @@
 Where things stand, on one page. Open issues on GitHub are the backlog (labels `bug`, `watch`, `future`,
 `needs Fen`). What each version did: `docs/CHANGELOG.md`. Decisions: `docs/DECISIONS.md`.
 
-## Now (0.8.9.6, built 2026-12-22)
+## Now (0.8.9.7, built 2026-12-23)
 
-0.8.9.6: a trunk only narrows going up: trunks that broke the rule are measured again as wholes. Tried on three real sites
-(the tracing step); not yet on Fen's Mac.
+0.8.9.7: buildings that cross the boundary keep all their points, and the final ground cloud is cut at the boundary. Tried
+on Farmhouse with a boundary through the barn; not yet on Fen's Mac.
 
 0.8.9.6: trunks that only narrow going up; doubled walls (the path correction levels the walk first, and is judged by
 surfaces seen twice); clouds coloured by time of walk; grounds with bilinear resampling. Not yet on Fen's Mac.

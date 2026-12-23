@@ -4,6 +4,15 @@ What each version did, newest first. Moved out of `docs/STATUS.md` on 2026-12-16
 "Now (x)" headings becoming plain versions). The engine's decisions are in `engine/docs/DECISIONS.md`.
 
 
+## 0.8.9.7 (2026-12-23)
+
+- **A building that crosses the boundary keeps all its points** (Fen: "Keep whole buildings"), up to 60 ft past the line,
+  in the airborne cloud and both ground clouds. Its outline and roof already went that far. Past the line, only what
+  stands on the building's footprint is kept: no ground, no trees.
+- **The final ground cloud is cut at the boundary.** Until now it wasn't: it held the whole walk, and its points past the
+  line took the class of the nearest point inside, which was often wrong. The other two clouds were always cut.
+- Which buildings and trees are found has not changed. A site with a boundary needs *Run again*.
+
 ## 0.8.9.6 (2026-12-22)
 
 - **A trunk only narrows going up, with no exceptions** (Fen: "13 in then up to 18 then back to 15 ... that breaks a

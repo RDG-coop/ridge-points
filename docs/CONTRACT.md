@@ -104,6 +104,8 @@ moved about half an inch, so trunks and heights are measured on the every-point 
 `<source>_final.copc.laz` only when the scan engine made a smoothed copy of it.
 Until 0.8.3 the names were `<code>_scans.laz` and `<code>_scans_points.copc.laz` (no final cloud).
 The labelled clouds' points and dimensions are as before; the final cloud has fewer points.
+*(0.8.9.7)* With a boundary, every labelled cloud stops at it, except at buildings that cross it: their points go on up to
+60 ft past the line. (Before, the final ground cloud wasn't cut at the boundary.) Names and dimensions are unchanged.
 Without a project folder they are beside their sources, as before (or in the chosen output folder
 when the source's folder can't be written). `run_info.sources` and the report give the paths.
 

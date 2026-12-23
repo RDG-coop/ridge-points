@@ -246,7 +246,8 @@ class SiteJob(GroundPart, BuildingsPart, TreesPart, CloudsPart, Steps):
 
         ids, wide, tops = self._id_rasters(trs, bld, ground_grid, units)
         if self.do_clouds:
-            self._clouds(ground, hag, roles, ghash, units, bld, ids, wide, tops, slabs)
+            over = self._over_the_line(bld, past, units)
+            self._clouds(ground, hag, roles, ghash, units, bld, ids, wide, tops, slabs, over)
         else:
             rep.skipped("Labelled point clouds (switched off).")
         said = kept_words(self.reused)

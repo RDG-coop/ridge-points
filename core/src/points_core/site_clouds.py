@@ -5,13 +5,17 @@ A part of a run (site.SiteJob), which holds the settings, the report and the wor
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from pathlib import Path
 
+import numpy as np
+
 from . import names, pipelines
+from .grids import Grid
 from .ground import site_name
 from .inuse import replace
-from .lasheader import fingerprint
+from .lasheader import fingerprint, read_header
 from .layout import BACKEND
 from .report import Report
 from .steps import PDAL_STEP, code, file_hash
@@ -113,7 +117,95 @@ class CloudsPart:
                 )
         return ids, wide, tops
 
-    def _clouds(self, ground, hag, roles, ghash, units, bld, ids, wide, tops, slabs):
+    def _over_the_line(self, bld, past, units) -> dict | None:
+        """The parts of the buildings that stand past the boundary's line (Fen 261223: "Keep whole buildings"): a dict
+        (where: their area, WKT; wide: which building stands where, a little grown; ids and tops: rasters; ground: the
+        ground there), or None where no building crosses it."""
+        if bld is None or past is None:
+            return None
+        from osgeo import ogr
+
+        from .buildings import GROWN_M, grown, roof_tops
+        from .ground import PAST_M
+        from .rasterops import inside
+        from .shells import _poly
+
+        line = ogr.CreateGeometryFromWkt(self.boundary)
+        reach = line.Buffer(units.to_crs(PAST_M))
+        roofs = {sh.building_id: _poly(np.array(sh.roof_outline)) for sh in bld.shells if sh.roof_outline}
+        spec = past["spec"]
+        ids = np.zeros(spec.shape)
+        where, crossing = ogr.Geometry(ogr.wkbMultiPolygon), []
+        for rec in bld.records:
+            if rec.get("geometry") is None:
+                continue
+            shape = ogr.CreateGeometryFromWkb(rec["geometry"]).Buffer(0)
+            if rec["building_id"] in roofs:
+                shape = shape.Union(roofs[rec["building_id"]].Buffer(0))
+            if not shape.Intersects(line) or shape.Within(line):
+                continue
+            crossing.append(rec["building_id"])
+            ids[inside(shape.ExportToWkt(), spec) & (ids == 0)] = rec["building_id"]
+            where = where.Union(shape.Buffer(units.to_crs(GROWN_M)).Difference(line).Intersection(reach))
+        if not crossing or where.IsEmpty():
+            return None
+        wide = grown(Grid(spec, ids), units)
+        out = {"where": where.ExportToWkt(), "wide": wide, "ground": past["ground_tif"], "hag": past["hag"]}
+        out["near"] = where.Buffer(units.to_crs(PAST_M)).ExportToWkt()
+        out["buildings"], out["tops"] = crossing, None
+        out["ids"] = wide.write(self.work / "past_the_line_building_ids.tif", "BuildingID", dtype="UInt32")
+        shells = [sh for sh in bld.shells if sh.building_id in crossing]
+        if shells:
+            tops = roof_tops(shells, wide, past["ground"], units)
+            out["tops"] = tops.write(self.work / "past_the_line_roof_tops.tif", "How high a building reaches")
+        return out
+
+    def _label_over_the_line(self, over, scan, ground, units, rules) -> str | None:
+        """One scan's points past the boundary's line where buildings cross it, labelled; None where it has none.
+        Every class is in it: the clouds take those of pipelines.AT_A_BUILDING."""
+        from .buildings import wall_cells
+
+        role, st = scan.role, self.settings
+        dst = str(self.work / f"{role}_past_the_line_labelled.laz")
+        key = {
+            "source": fingerprint(scan.header.path),
+            "where": over["where"],
+            "rasters": [file_hash(over[k]) for k in ("ids", "tops", "ground") if over[k]],
+            "rules": str(rules),
+            "ground_settings": str(st.ground),
+            "cleaned": os.path.realpath(scan.header.path) in self.cleaned,
+            "code": code("pipelines", "buildings", own=(*PDAL_STEP, "site_clouds", "ground")),
+        }
+
+        def make():
+            hag, walls = over["hag"], None
+            if role != "state":  # (the airborne scan was read past the line at the start; this one only now)
+                clean = st.ground.clean
+                if key["cleaned"]:
+                    clean = dataclasses.replace(clean, scan_outliers=False)
+                bare, hag = (str(self.work / f"{role}_past_the_line_{k}.laz") for k in ("ground", "hag"))
+                smrf = getattr(st.ground, scan.smrf_preset)
+                self.runner.prepare(scan.header.path, bare, units, smrf, clean, False, over["near"])
+                if read_header(bare).point_count == 0:
+                    return 0
+                self.runner.hag(bare, hag, over["ground"])
+                walls, _n = wall_cells(self.runner, hag, over["wide"], units, self.work / f"{role}_walls_past.tif")
+            ids = {"BuildingID": over["ids"]}
+            counts = self.runner.label(hag, dst, ids, rules, None, walls, roof_tops=over["tops"], crop=over["where"])
+            return sum(int((counts or {}).get(k, 0)) for k in pipelines.AT_A_BUILDING)
+
+        n, _again = self._cached(f"{role}_past_the_line_labelled", key, [], make)
+        if n and not os.path.isfile(dst):  # (the working folder was cleared)
+            n = make()
+        if not n:
+            return None
+        self.report.info(
+            f"{scan.label}: {n:,} points of building(s) {', '.join(map(str, over['buildings']))} past the boundary's "
+            "line kept too, so buildings that cross it are whole (up to 60 ft past it)."
+        )
+        return dst
+
+    def _clouds(self, ground, hag, roles, ghash, units, bld, ids, wide, tops, slabs, over=None):
         """Each scan written out labelled, and the final (smoothed) ground scan."""
         p, rep, st = self.progress, self.report, self.settings
         rules = label_rules(units, st)
@@ -160,7 +252,8 @@ class CloudsPart:
                 from .buildings import structure_cells
 
                 structs = structure_cells(self.structures, units, self.work / f"{role}_structures.tif")
-            more = {"structures": structs, "roof_tops": tops}
+            also = self._label_over_the_line(over, scan, ground, units, rules) if over else None
+            more = {"structures": structs, "roof_tops": tops, "also": also}
             more = {k_: v_ for k_, v_ in more.items() if v_}  # (only when there are any)
             key = {
                 "from": self._stamp(Path(src).stem),
@@ -210,14 +303,32 @@ class CloudsPart:
                     "labelled": key,
                     "ground": ghash,
                     "spacing": units.to_crs(0.0127),
+                    "boundary": self.boundary,
                 }
 
-                def write_final(i=i, role=role, smooth=smooth, dst=dst, fin=fin, fpart=fpart):
+                def write_final(i=i, role=role, smooth=smooth, dst=dst, fin=fin, fpart=fpart, also=also):
                     p(
                         0.82 + 0.17 * (i + 0.7) / len(sources),
                         f"Writing the final {_label(role)} (the smoothed scans, labelled): no progress shown until "
                         "it ends",
                     )
+                    beyond = None
+                    if also:
+                        beyond = str(self.work / f"{role}_past_the_line_final.copc.laz")
+                        there = {"BuildingID": over["ids"]}
+                        self.runner.pdal.run(
+                            pipelines.final(
+                                smooth,
+                                also,
+                                beyond,
+                                over["ground"],
+                                there,
+                                rules,
+                                spacing=units.to_crs(0.0127),
+                                crop=over["where"],
+                            ),
+                            label="The buildings that cross the boundary",
+                        )
                     self.runner.pdal.run(
                         pipelines.final(
                             smooth,
@@ -228,6 +339,8 @@ class CloudsPart:
                             rules,
                             slabs,
                             spacing=units.to_crs(0.0127),
+                            crop=self.boundary,
+                            also=beyond,
                         ),
                         label=f"Writing the final {_label(role)}",
                     )
