@@ -1204,3 +1204,81 @@ def test_the_grounds_come_in_with_bilinear_resampling(monkeypatch):
 
     look._hillshade(Ground())
     assert got == {"look": Renderer, "in": Bilinear, "out": Bilinear}
+
+
+def test_the_ground_photo_is_made_shown_and_refused_when_the_scans_have_moved(plugin, tmp_path, monkeypatch):
+    """Fen 261223: a picture of the ground from the scanner's photos, from a button under Post Processing."""
+    dock = importlib.import_module("ridge_points.dock").RidgePointsDock(None)
+    post = _part("step_post")
+    groundphoto = importlib.import_module("ridge_points.points_core.groundphoto")
+    said, begun, root, removed = [], [], Node("root"), []
+
+    class Raster:
+        def __init__(self, path, name):
+            self.path, self.title = path, name
+
+        def isValid(self):  # noqa: N802
+            return True
+
+        def name(self):
+            return self.title
+
+        def id(self):
+            return self.title
+
+    cloud = post.QgsPointCloudLayer()
+    group = root.addGroup("RidgePoints: New")
+    group.addLayer(cloud)
+    group.addLayer(Raster("old.tif", "Ground photo"))
+    group.addLayer(Raster("g.tif", "Ground (combined: build terrain from this)"))
+    monkeypatch.setattr(post, "QgsRasterLayer", Raster)
+    monkeypatch.setattr(post, "_smooth", lambda _l: None)
+    monkeypatch.setattr(Project, "layerTreeRoot", lambda _s: root)
+    monkeypatch.setattr(Project, "addMapLayer", lambda *_a: None, raising=False)
+    monkeypatch.setattr(Project, "removeMapLayer", lambda _s, i: removed.append(i), raising=False)
+    manager = type("Manager", (), {"addTask": lambda _s, t: begun.append(t)})()
+    monkeypatch.setattr(post.QgsApplication, "taskManager", lambda: manager, raising=False)
+    monkeypatch.setattr(dock, "say", lambda t, *_a: said.append(t))
+    monkeypatch.setattr(dock, "_fill_files", lambda: None)
+    (tmp_path / "g.tif").write_text("x")
+    dock.inputs.update(name="New", scan_out=str(tmp_path))
+    monkeypatch.setattr(dock, "_scan_outputs", lambda: {"classify": "c.laz"})
+    monkeypatch.setattr(dock, "_outputs", lambda: {})
+    dock.make_photo()
+    assert "Run first" in said[-1] and not begun
+    monkeypatch.setattr(dock, "_outputs", lambda: {"ground": str(tmp_path / "g.tif"), "gpkg": "b.gpkg"})
+    dock.inputs["rerun"] = True
+    dock.make_photo()
+    assert "Run again" in said[-1] and not begun
+    dock.inputs["rerun"] = False
+    dock.make_photo()
+    task = begun[0]
+    assert (task.folder, task.name, task.ground) == (str(tmp_path), "New", str(tmp_path / "g.tif"))
+    assert dock._busy()
+    dock.make_photo()
+    assert len(begun) == 1  # (one at a time)
+
+    made = {
+        "path": str(tmp_path / "New_ground_photo.tif"),
+        "acres": 0.66,
+        "pixel_in": 0.5,
+        "without_photos": ["Tripod"],
+    }
+    monkeypatch.setattr(groundphoto, "make", lambda *_a: made)
+    monkeypatch.setattr(groundphoto, "out_of_date", lambda *_a: False)
+    assert task.run()
+    dock._photo_done(task, True)
+    assert not dock._busy() and removed == ["Ground photo"]
+    assert "0.66 acres" in said[-1] and "Tripod" in said[-1]
+    new = [n for n in group.findLayers() if getattr(n.layer(), "path", "") == made["path"]]
+    assert len(new) == 1 and new[0].shown
+    assert not next(n for n in group.findLayers() if n.layer() is cloud).shown  # (it would cover the picture)
+
+    def fails(*_a):
+        raise groundphoto.PhotoFailed("Its recording isn't there")
+
+    monkeypatch.setattr(groundphoto, "make", fails)
+    dock.make_photo()
+    assert not begun[1].run()
+    dock._photo_done(begun[1], False)
+    assert said[-1] == "Its recording isn't there" and not dock._busy()

@@ -237,6 +237,12 @@ SECTIONS = (
         "trees follow the scans as they now are.",
         parent="post",
     ),
+    Section(
+        "photo",
+        "D. Ground photo",
+        "A map picture of the ground, seen from straight above, made from the scanner's own photos.",
+        parent="post",
+    ),
     Section("advanced", "Advanced", "Diagnostics, updating the plugin, and what it needs on this computer."),
     Section(
         "report",

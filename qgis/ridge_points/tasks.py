@@ -41,6 +41,35 @@ class AdjustTask(QgsTask):
         return False
 
 
+class PhotoTask(QgsTask):
+    """The ground photo, made from the scanner's photos in the background."""
+
+    def __init__(self, work, folder, name, ground, gpkg):
+        flag = getattr(getattr(QgsTask, "Flag", QgsTask), "CanCancel", None) or QgsTask.CanCancel
+        super().__init__("Ridge Points: making the ground photo", flag)
+        self.work, self.folder, self.name, self.ground, self.gpkg = work, folder, name, ground, gpkg
+        self.error, self.made, self.text = None, None, "Starting"
+
+    def run(self):  # noqa: D102 (QGIS's name; runs in a background thread)
+        from .points_core import groundphoto
+        from .points_core.inuse import InUse
+
+        def progress(pct, text):
+            self.text = text
+            self.setProgress(float(pct))
+
+        try:
+            self.made = groundphoto.make(
+                self.work, self.folder, self.name, self.ground, self.gpkg, progress, self.isCanceled
+            )
+            return True
+        except (groundphoto.PhotoFailed, InUse, OSError) as e:
+            self.error = str(e)
+        except Exception as e:  # anything else: said in plain words, with what it was
+            self.error = f"Something went wrong while making the ground photo: {e}"
+        return False
+
+
 class RunTask(QgsTask):
     """The whole run (SiteJob) in the background, with real progress and cancelling."""
 

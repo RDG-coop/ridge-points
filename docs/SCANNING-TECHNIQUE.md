@@ -2,7 +2,7 @@
 
 Guidelines for the Raven handheld scanner.
 
-Created December 8, 2026. Amended December 20, 2026.
+Created December 8, 2026. Amended December 23, 2026.
 
 ## Before you start
 
@@ -28,6 +28,8 @@ Created December 8, 2026. Amended December 20, 2026.
 - Keep the scanner level. Raise or lower it to see over or under things, and step back for roofs. Tilt only if you
   can't, and slowly.
 - Go slowly through doorways and tight or dark spaces.
+
+- For a sharp ground photo, pass within about 10 ft of all the ground you want in it. An overcast day avoids hard shadows.
 
 ## Several scans of one site
 

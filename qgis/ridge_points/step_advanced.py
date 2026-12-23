@@ -209,7 +209,7 @@ class AdvancedStep:
         """Remove the working folders of this project, once the person agrees (Fen 261212)."""
         from .points_core import tidy
 
-        if self.building or self.task is not None:
+        if self._busy():
             self.say("A run is going: stop it, or wait for it, before clearing its working files.", True)
             return
         found = []  # (folder, what to keep in it)
@@ -338,7 +338,7 @@ class AdvancedStep:
             self.say(f"No PDF viewer opened it; the field guide is at {pdf}", True)
 
     def update_plugin(self):
-        if self.building or self.task is not None or getattr(self, "adjust_task", None) is not None:
+        if self._busy():
             self.say("A run is going: stop it, or wait for it, before updating Ridge Points.", True)
             return
         path, _ = QFileDialog.getOpenFileName(self, "Choose the new ridge_points zip", "", "Zip files (*.zip)")
