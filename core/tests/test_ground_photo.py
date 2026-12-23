@@ -130,6 +130,21 @@ def test_it_is_made_beside_the_final_scan_and_leaves_nothing_behind(tmp_path, mo
     assert not (work / "ground_photo").exists() and not (work / "House" / "ingest" / "images").exists()
 
 
+def test_a_run_makes_it_again_only_when_something_it_is_made_from_changed(tmp_path, monkeypatch):
+    work = engine_that(tmp_path, monkeypatch, GOOD)
+    (work / "merged").mkdir()
+    (work / "merged" / "DONE.json").write_text("{}")
+    tif = ground(tmp_path / "g.tif")
+    assert "kept" not in G.make(work, tmp_path, "New", tif, None, again=False)
+    assert G.make(work, tmp_path, "New", tif, None, again=False).get("kept")
+    assert "kept" not in G.make(work, tmp_path, "New", tif, None)  # (the button: always)
+    ground(tif, height=12.5)
+    assert "kept" not in G.make(work, tmp_path, "New", tif, None, again=False)
+    (work / "merged" / "DONE.json").write_text('{"again": 1}')
+    assert "kept" not in G.make(work, tmp_path, "New", tif, None, again=False)
+    assert not (work / "ground_photo").exists()
+
+
 def test_photos_a_person_kept_stay(tmp_path, monkeypatch):
     work = engine_that(tmp_path, monkeypatch, GOOD)
     G.make(work, tmp_path, "New", ground(tmp_path / "g.tif"), None)

@@ -408,9 +408,10 @@ engine (`planes`, `mesh`, `texture`, `splat_dataset`, `splats`). Fen's review (2
 buildings good; thin objects, cars and vegetation poor; the splat "ok, not amazing". Splats need
 a graphics card.
 
-**The ground photo** (0.8.9.8; `groundphoto.py` in the core, `scan/ground_photo.py` in the engine) is not parked: a button
-under Post Processing. The plugin writes the last run's ground, without its buildings, taken back through any adjustments
-to where the merge put the scans. The engine looks each half-inch pixel up in the photos that saw it: near enough, not
+**The ground photo** (0.8.9.8; `groundphoto.py` in the core, `scan/ground_photo.py` in the engine) is not parked: it is
+made last in a run (ticked by default, 0.8.9.9; `RunTask._ground_photo`, only when what it depends on changed), and by a
+button under Post Processing. The plugin writes the last run's ground, without its buildings, taken back through any
+adjustments to where the merge put the scans. The engine looks each half-inch pixel up in the photos that saw it: near enough, not
 edge-on, and with no measured point in between. One brightness factor per photo and colour makes the photos agree; the
 fine detail then comes from the best photo of each spot and the broad colour from the best four, so seams don't show. The
 plugin writes the GeoTIFF (empty where nothing was seen well) with, in it, a mark of the merge and adjustments it was

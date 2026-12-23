@@ -4,6 +4,16 @@ What each version did, newest first. Moved out of `docs/STATUS.md` on 2026-12-16
 "Now (x)" headings becoming plain versions). The engine's decisions are in `engine/docs/DECISIONS.md`.
 
 
+## 0.8.9.9 (2026-12-23)
+
+- **Every run ends with the ground photo** (Fen: "Can you make it a default for a run? Keep in post also"). It is ticked
+  under Step 2: Optional Processes › Ground Photo, also in projects made before; untick it to leave it out. The button in
+  Step 6 › D stays. It is a layer, Ground photo, switched off until you tick it, as every layer but the clouds is.
+- It is made again only when the scans, the ground or the buildings found have changed. If it can't be made, or is stopped,
+  the rest of the run stands and the report says so.
+- The steps and the time left count it.
+- Fixed: a site built by an earlier version could end the ground photo with an error in place of a reason.
+
 ## 0.8.9.8 (2026-12-23)
 
 - **A ground photo** (Fen: "a raster in QGIS that is just a geolocated photo of the ground, similar to an ortho image from

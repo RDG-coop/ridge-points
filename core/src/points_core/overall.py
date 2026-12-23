@@ -32,6 +32,7 @@ MERGE_MIN = 17.0  # for each scan after the first (65 to 76 minutes for five)
 REMERGE_MIN = 4.0
 MESH, TEXTURED = 0.6, 12.0  # per 1,000 sweeps
 FIND_MIN = 6.0
+PHOTO, PHOTO_MIN = 0.7, 4.0  # the ground photo: per 1,000 sweeps; when the recordings' size isn't known
 WRITE_MIN = 0.25  # minutes per million points to write a labelled cloud (PDAL; no progress shown while it does)
 ENOUGH = 5.0  # minutes of measured work before this run's own pace is trusted over the usual one
 FIXES = ("", "_path", "_height", "_cut", "_level", "_shear")  # a scan's folder, and its corrected ones
@@ -90,6 +91,8 @@ class Overall:
         pace=None,
         find_minutes=None,
         write_rate=None,
+        photo=False,
+        photo_minutes=None,
     ):
         self.scans, self.products = dict(scans), tuple(products)
         self.known, self.pace = pace is not None, float(pace or 1.0)
@@ -122,6 +125,9 @@ class Overall:
             total = find_minutes or FIND_MIN
             for (key, title, start), end in zip(kept, [*(f[2] for f in kept[1:]), 100.0], strict=True):
                 steps.append(Step(key, title, total * (end - start) / 100))
+        if photo:
+            usual = PHOTO * sum(self.scans.values()) or PHOTO_MIN
+            steps.append(Step("photo", "Making the ground photo", photo_minutes or usual))
         self.steps = steps
 
     # ---------------------------------------------------------------- the scan engine's part
@@ -203,6 +209,23 @@ class Overall:
         """The same while the ground, buildings and trees are found: percent of that done, after `spent` minutes.
         text: what the run says it is doing; while it writes a labelled cloud ("… (12.3 million points) …"), which
         PDAL does without a word, the time left in that step is estimated from the points and this computer's rate."""
+        at = self._found(percent, spent, text, now)
+        if at and at["minutes"] is not None:
+            at["minutes"] += sum(s.minutes for s in self.steps if s.key == "photo")
+        return at
+
+    def photo(self, percent: float, spent: float) -> dict | None:
+        """The same while the ground photo is made, the last step: percent of it done, after `spent` minutes of it."""
+        if not self.steps or self.steps[-1].key != "photo":
+            return None
+        part = min(max(percent / 100, 0.0), 1.0)
+        left = max(self.steps[-1].minutes - spent, 0.0)
+        if part >= 0.1:
+            left = (1 - part) * left + part * spent * (1 - part) / part
+        all_ = sum(s.minutes for s in self.steps) or 1.0
+        return self._out(len(self.steps) - 1, 1 - self.steps[-1].minutes * (1 - part) / all_, left)
+
+    def _found(self, percent, spent, text, now) -> dict | None:
         at = self._finding(percent, spent)
         now = time.time() if now is None else now
         m = re.search(r"\(([\d.,]+) million points\)", text or "") if at else None
@@ -244,10 +267,11 @@ class Overall:
         if part >= 0.1:
             left = (1 - part) * left + part * spent * (1 - part) / part
         elif not self.find_minutes:
-            left = None if len(kept) == len(self.steps) else left  # (nothing to go by yet)
+            left = None if len(kept) == sum(s.key != "photo" for s in self.steps) else left  # (nothing to go by yet)
         all_ = sum(s.minutes for s in self.steps) or 1.0
-        before = sum(s.minutes for _i, s in enumerate(self.steps) if not s.key.startswith("find:"))
-        return self._out(i, (before + part * (all_ - before)) / all_, left)
+        find = sum(s.minutes for _i, s in kept)
+        before = sum(s.minutes for s in self.steps[: kept[0][0]])
+        return self._out(i, (before + part * find) / all_, left)
 
     # ---------------------------------------------------------------- both
 

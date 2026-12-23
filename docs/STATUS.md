@@ -3,7 +3,10 @@
 Where things stand, on one page. Open issues on GitHub are the backlog (labels `bug`, `watch`, `future`,
 `needs Fen`). What each version did: `docs/CHANGELOG.md`. Decisions: `docs/DECISIONS.md`.
 
-## Now (0.8.9.8, built 2026-12-23)
+## Now (0.8.9.9, built 2026-12-23)
+
+0.8.9.9: the ground photo is made at the end of every run, by default. Run in QGIS off screen on Farmhouse; not yet on
+Fen's Mac or on Windows.
 
 0.8.9.8: a ground photo, a map picture made from the scanner's own photos (Post Processing › D). Made and looked at on all of
 Farmhouse (two recordings), and shown in QGIS off screen; not yet on Fen's Mac or on Windows.

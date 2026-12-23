@@ -882,7 +882,7 @@ def test_a_run_says_its_step_and_time_left_and_drops_the_last_runs_checks(plugin
     dock.chain = True
     dock._poll_scans()
     assert dock.building and "run" not in marks[-1] and "results" not in marks[-1]
-    assert "Step 1 of 6: Building the ground scan House" in said[-1] and "left" in said[-1]
+    assert "Step 1 of 7: Building the ground scan House" in said[-1] and "left" in said[-1]
     (work / "site.json").write_text(json.dumps({**rec, "state": "stopped"}))
     dock._poll_scans()
     assert not dock.building and dock.overall is None
@@ -1282,3 +1282,43 @@ def test_the_ground_photo_is_made_shown_and_refused_when_the_scans_have_moved(pl
     assert not begun[1].run()
     dock._photo_done(begun[1], False)
     assert said[-1] == "Its recording isn't there" and not dock._busy()
+
+
+def test_a_run_ends_with_the_ground_photo_and_stands_without_it(plugin, tmp_path, monkeypatch):
+    """Fen 261223: "Can you make it a default for a run?" A photo that can't be made never spoils a finished run."""
+    P = importlib.import_module("ridge_points.points_core.panel")
+    groundphoto = importlib.import_module("ridge_points.points_core.groundphoto")
+    tasks = _part("tasks")
+    assert P.DEFAULTS["ground_photo"] is True
+    scans = tmp_path / "Lidar Ground Scan_New"
+    scans.mkdir()
+    asked = []
+
+    def make(*a, again=True):
+        asked.append((a[1], a[2], again))
+        a[5](50, "Drawing the ground")
+        return {"path": "New_ground_photo.tif", "acres": 0.66, "pixel_in": 0.5, "without_photos": []}
+
+    monkeypatch.setattr(groundphoto, "make", make)
+
+    def run():
+        task = tasks.RunTask({"name": "New"}, {})
+        task.job = type("Job", (), {"outputs": {"ground": "g.tif", "gpkg": "b.gpkg"}})()
+        task._ground_photo(str(scans))
+        return task
+
+    assert "none are in this run" in run().report.text() and not asked  # only plain clouds
+    merged = Path(tasks.engine.work_folder(str(scans))) / "merged"
+    merged.mkdir(parents=True)
+    (merged / "DONE.json").write_text("{}")
+    task = run()
+    assert asked == [(str(scans), "New", False)] and task.photo and task.photo_done == 50
+    assert "0.66 acres" in task.report.text() and task.text == "The ground photo: drawing the ground"
+
+    def fails(*_a, **_k):
+        raise groundphoto.PhotoFailed("Connect the drive.")
+
+    monkeypatch.setattr(groundphoto, "make", fails)
+    task = run()
+    assert task.photo is None and "Connect the drive." in task.report.warnings[0]
+    assert "The rest of the run is complete" in task.report.warnings[0]

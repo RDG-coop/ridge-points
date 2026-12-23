@@ -26,6 +26,7 @@ Usage: python -m points_engine.scan.ground_photo --site <working> --plan plan.np
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import time
@@ -501,14 +502,16 @@ def photos_back(work: Path, raw):
 
     ingest = (work / "ingest").resolve()
     mark = ingest / PHOTOS_GONE
-    if not mark.exists():
+    with open(ingest / "frames.csv") as f:
+        first = next(csv.DictReader(f), None)
+    if not mark.exists() and (first is None or (ingest / first["file"]).exists()):
         return False
     bag = next(Path(raw).glob("IMAGE_*.bag"), None) if raw else None
     if bag is None:
-        raise SystemExit(f"The photos of {work.name} were cleared after the last run, and its recording ({raw}) "
+        raise SystemExit(f"The photos of {work.name} aren't in the working files any more, and its recording ({raw}) "
                          "isn't there to take them from again. Connect the drive it is on, and try again.")
     ingest_images(bag, ingest, max(1, (os.cpu_count() or 2) // 2))
-    mark.unlink()
+    mark.unlink(missing_ok=True)
     return True
 
 
@@ -537,7 +540,9 @@ def main():
     order = json.loads((args.site / "merged" / "DONE.json").read_text())["merge"]["scans_in_order"]
     names, no_photos = {}, []
     for n, s in rec["scans"].items():
-        w = Path(s.get("work_final") or args.site / n)
+        # (the merge names a corrected scan's own folder: <scan>_height and so on)
+        merged = next((m for m in order if m == n or m.startswith(n + "_")), n)
+        w = Path(s.get("work_final") or args.site / merged)
         if not w.is_dir():
             w = args.site / w.name  # (the project folder was moved)
         if w.name not in order:

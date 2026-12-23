@@ -26,6 +26,8 @@ PIXEL_M = 0.0125  # about half an inch
 TILE_M = 10.0
 EAVES_M = 0.45  # a roof stands out over the ground: this much of its edge is still ground seen by the photos
 MADE_FROM = "RIDGE_POINTS_MADE_FROM"
+LAID_ON = "RIDGE_POINTS_LAID_ON"
+DRAWN = 1  # raised when the drawing changes, so that a run makes the photo again
 FOLDER = "ground_photo"  # in the scans' working folder
 
 
@@ -66,6 +68,30 @@ def out_of_date(tif, work) -> bool:
     except (RuntimeError, AttributeError):
         return False
     return bool(now and was and now != was)
+
+
+def laid_on(plan_npz, made: str) -> str:
+    """Everything a ground photo depends on: the merged scans, the ground it is laid on and what is left out."""
+    h = hashlib.sha256(f"{DRAWN} {made}".encode())
+    with np.load(plan_npz) as z:
+        for k in sorted(z.files):
+            h.update(np.ascontiguousarray(z[k]).tobytes())
+    return h.hexdigest()[:16]
+
+
+def _same(tif, key: str) -> bool:
+    """Is there a ground photo already, made from just this?"""
+    from osgeo import gdal
+
+    from .grids import gdal_errors
+
+    if not os.path.isfile(tif):
+        return False
+    try:
+        with gdal_errors():
+            return gdal.Open(str(tif)).GetMetadataItem(LAID_ON) == key
+    except (RuntimeError, AttributeError):
+        return False
 
 
 def before_adjusting(x, y, z, steps: list) -> tuple:
@@ -143,7 +169,7 @@ def _buildings(gpkg, spec, inward):
         return ds.GetRasterBand(1).ReadAsArray() > 0
 
 
-def geotiff(tiles: Path, grid: dict, dst: Path, made: str = ""):
+def geotiff(tiles: Path, grid: dict, dst: Path, made: str = "", key: str = ""):
     """The engine's pieces as one GeoTIFF: JPEG inside, empty where there is no photo, with overviews. Cut to what was
     drawn."""
     from osgeo import gdal
@@ -177,6 +203,7 @@ def geotiff(tiles: Path, grid: dict, dst: Path, made: str = ""):
             ds.SetProjection(spec.wkt)
             ds.SetMetadataItem("TIFFTAG_IMAGEDESCRIPTION", "The ground from the scanner's own photos (Ridge Points)")
             ds.SetMetadataItem(MADE_FROM, made)
+            ds.SetMetadataItem(LAID_ON, key)
             ds.CreateMaskBand(gdal.GMF_PER_DATASET)
             for r, c, p in found:
                 a = np.load(p)
@@ -198,9 +225,10 @@ def geotiff(tiles: Path, grid: dict, dst: Path, made: str = ""):
     return dst
 
 
-def make(work, scans_dir, site: str, ground_tif, gpkg, progress=None, cancelled=None) -> dict:
+def make(work, scans_dir, site: str, ground_tif, gpkg, progress=None, cancelled=None, again=True) -> dict:
     """The ground photo of a finished site: {"path", "acres", "pixel_in", "photos", "without_photos", ...}.
-    progress(percent, words); cancelled() stops it. Raises PhotoFailed in plain words."""
+    progress(percent, words); cancelled() stops it. again: False keeps the one there is
+    when nothing it depends on changed ({"path", "kept": True}). Raises PhotoFailed in plain words."""
     from . import tidy
 
     work, say = Path(work), progress or (lambda *_a: None)
@@ -215,6 +243,9 @@ def make(work, scans_dir, site: str, ground_tif, gpkg, progress=None, cancelled=
     try:
         say(0, "Reading the ground")
         grid = plan(ground_tif, gpkg, work, folder / "plan.npz")
+        key, dst = laid_on(folder / "plan.npz", made), path(scans_dir, site)
+        if not again and made and _same(dst, key):
+            return {"path": str(dst), "kept": True}
         done = _run(
             [py, "-m", "points_engine.scan.ground_photo", "--site", str(work)]
             + ["--plan", str(folder / "plan.npz"), "--out", str(folder)],
@@ -224,7 +255,7 @@ def make(work, scans_dir, site: str, ground_tif, gpkg, progress=None, cancelled=
             cancelled,
         )
         say(96, "Writing the picture")
-        dst = geotiff(folder, grid, path(scans_dir, site), made)
+        geotiff(folder, grid, dst, made, key)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
         if cleared:  # taken out of the recordings for this only (Fen 261220: working files go after a run)

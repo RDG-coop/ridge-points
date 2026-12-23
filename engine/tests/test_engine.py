@@ -1235,9 +1235,11 @@ class GroundPhoto(unittest.TestCase):
                  per_cell=12, tile=20)
         return w
 
-    def _photo(self, tmp):
+    def _photo(self, tmp, final=True):
         env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
         site = {"scans": {"House": {"work_final": str(Path(tmp) / "House"), "source": {"path": ""}}}}
+        if not final:  # (as earlier versions wrote it)
+            del site["scans"]["House"]["work_final"]
         (Path(tmp) / "site.json").write_text(json.dumps(site))
         import subprocess
 
@@ -1280,6 +1282,25 @@ class GroundPhoto(unittest.TestCase):
             (w / "ingest" / PHOTOS_GONE).write_text("")
             p = self._photo(tmp)
         self.assertNotEqual(p.returncode, 0)
+        self.assertIn("Connect the drive", p.stderr)
+
+    def test_a_corrected_scan_is_found_by_the_name_the_merge_gives_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = self._yard(tmp)
+            w.rename(Path(tmp) / "House_height")
+            np.save(Path(tmp) / "merged" / "transform_House_height.npy", np.eye(4))
+            (Path(tmp) / "merged" / "DONE.json").write_text(
+                json.dumps({"anchor": "House_height", "merge": {"scans_in_order": ["House_height"]}}))
+            p = self._photo(tmp, final=False)
+            self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+            self.assertEqual(json.loads(Path(tmp, "out", "DONE.json").read_text())["scans"], ["House"])
+
+    def test_photos_missing_without_a_word_are_said_too(self):
+        import shutil
+
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.rmtree(self._yard(tmp) / "ingest" / "images")
+            p = self._photo(tmp)
         self.assertIn("Connect the drive", p.stderr)
 
     def test_a_photo_taken_darker_is_made_as_bright_as_the_others(self):
