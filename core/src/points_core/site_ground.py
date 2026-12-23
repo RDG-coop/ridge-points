@@ -137,4 +137,4 @@ class GroundPart:
             )
             out[what] = Grid.read(dst, expect=big)
         ground_there = Grid.read(used, expect=big)
-        return dict(out, spec=big, pad=pad, win=win, touched=touched, hag=cloud, ground=ground_there)
+        return dict(out, spec=big, pad=pad, win=win, touched=touched, hag=cloud, ground=ground_there, ground_tif=used)

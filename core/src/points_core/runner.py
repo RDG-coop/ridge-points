@@ -137,10 +137,12 @@ class PdalRunner:
         wall_cells=None,
         structures=None,
         roof_tops=None,
+        crop=None,
+        also=None,
     ) -> dict:
         """Write the labelled cloud; returns {class: count}."""
         _n, md = self.pdal.run(
-            pipelines.label(src, dst, id_rasters, rules, tree_slabs, wall_cells, structures, roof_tops),
+            pipelines.label(src, dst, id_rasters, rules, tree_slabs, wall_cells, structures, roof_tops, crop, also),
             label=f"Labelling {Path(src).name}",
             metadata=True,
         )

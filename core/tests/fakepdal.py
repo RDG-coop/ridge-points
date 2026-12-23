@@ -65,6 +65,24 @@ def _write(las, dst, extra: dict | None = None):
     las.write(str(dst))
 
 
+def _inside(crop: str, las) -> np.ndarray:
+    """The points inside a polygon (WKT)."""
+    from osgeo import ogr
+
+    g = ogr.CreateGeometryFromWkt(crop)
+    e = g.GetEnvelope()
+    xs, ys = np.asarray(las.x), np.asarray(las.y)
+    near = np.flatnonzero((xs >= e[0]) & (xs <= e[1]) & (ys >= e[2]) & (ys <= e[3]))
+    pt = ogr.Geometry(ogr.wkbPoint)
+    keep = []
+    for i in near:
+        pt.Empty()
+        pt.AddPoint_2D(float(xs[i]), float(ys[i]))
+        if g.Contains(pt):
+            keep.append(i)
+    return np.array(keep, dtype=int)
+
+
 def _assign(las, values: dict, expr: str):
     """Apply one filters.assign expression: "Dim = value WHERE a == 1 && b < 2 || ..."."""
     target, _, rest = expr.partition("=")
@@ -96,20 +114,10 @@ class FakeRunner:
         self.calls.append(("prepare", src, keep_ground))
         las = laspy.read(src)
         if crop:
-            from osgeo import ogr
-
-            g = ogr.CreateGeometryFromWkt(crop)
-            e = g.GetEnvelope()
-            xs, ys = np.asarray(las.x), np.asarray(las.y)
-            near = np.flatnonzero((xs >= e[0]) & (xs <= e[1]) & (ys >= e[2]) & (ys <= e[3]))
-            pt = ogr.Geometry(ogr.wkbPoint)
-            keep = []
-            for i in near:
-                pt.Empty()
-                pt.AddPoint_2D(float(xs[i]), float(ys[i]))
-                if g.Contains(pt):
-                    keep.append(i)
-            las.points = las.points[np.array(keep, dtype=int)]
+            las.points = las.points[_inside(crop, las)]
+            if len(las.points) == 0:
+                _write(las, dst)
+                return {}
         z = np.asarray(las.z)
         lo, hi = np.percentile(z, [0.5, 99.5])
         cls = np.where(np.asarray(las.classification) == 2, 2, 1).astype(np.uint8)
@@ -237,13 +245,25 @@ class FakeRunner:
         return {d: _dim(las, d)[keep] for d in dims}
 
     def label(
-        self, src, dst, id_rasters: dict, rules, tree_slabs=None, wall_cells=None, structures=None, roof_tops=None
+        self,
+        src,
+        dst,
+        id_rasters: dict,
+        rules,
+        tree_slabs=None,
+        wall_cells=None,
+        structures=None,
+        roof_tops=None,
+        crop=None,
+        also=None,
     ) -> dict:
         """IDs from rasters, then the label pipeline's filters.assign rules."""
         from points_core import pipelines
 
         self.calls.append(("label", src))
         las = laspy.read(src)
+        if crop:
+            las.points = las.points[_inside(crop, las)]
         values = {
             "Classification": np.asarray(las.classification).astype(np.float64),
             "HeightAboveGround": _dim(las, "HeightAboveGround"),
@@ -292,5 +312,15 @@ class FakeRunner:
         las.classification = values["Classification"].astype(np.uint8)
         extra = {d: (np.uint32, values[d]) for d in dict.fromkeys((*id_rasters, *(["TreeID"] if tree_slabs else [])))}
         _write(las, dst, extra)
+        if also:
+            other = laspy.read(also)
+            other.points = other.points[np.isin(np.asarray(other.classification), pipelines.AT_A_BUILDING)]
+            if len(other.points):
+                part = f"{dst}.buildings.laz"
+                if "TreeID" in las.point_format.dimension_names:
+                    _write(other, part, {"TreeID": (np.uint32, np.zeros(len(other.points)))})
+                else:
+                    other.write(part)
+                self.merge([dst, part], dst)
         u, n = np.unique(values["Classification"].astype(int), return_counts=True)
         return {int(a): int(b) for a, b in zip(u, n)}
