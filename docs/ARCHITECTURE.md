@@ -521,7 +521,7 @@ where something needs attention; the checks of the last run go when a new one st
 | **2: Optional Processes** | Categorize Elements (buildings, trees, with one Advanced for both), Mesh, Gaussian splat |
 | **3: Assess Inputs** | Each scan in bold with what is known of it, how each recording was walked against the field guide |
 | **4: Run** | During a run, "Step 3 of 10: …" and about how long is left (`overall.py`); the status; Run (Resume, Run New), Pause, Stop; the bar over the whole run |
-| **5: Results** | The files, Load the results (the Categories file's layers in a group of their own), Clear working files |
+| **5: Results** | The files, Load the results (the final clouds and the two grounds; the Categories file's layers in a group of their own; the rest under Advanced; only the clouds switched on), Clear working files |
 | **6: Post Processing** | **A. Locate individual scans** (every built scan is listed, those the merge left out first: transform points for one of them, picked on it written by itself in its local feet, or for the merged scan itself when nothing has a place on the map yet; Preview, Remerge, which moves only the scans previewed; the new merged scan is then shown; where a walk still doubles itself, its later pass left out over a chosen amount, as a last resort); **B. Adjust merged ground scan** (transform points, Undo, shear to the airborne ground; the adjusted scan is then shown); **C. Adjust categories** (Run again, colour the clouds, trees, drawn buildings) |
 | **Advanced** | Diagnostics, Dependencies, Working files, Field guide, updating |
 

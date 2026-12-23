@@ -1,14 +1,15 @@
 """The GeoPackage Ridge reads (docs/CONTRACT.md), written with GDAL's OGR.
 
-Layers: trees (points at the trunk), crowns (polygons), stems (every trunk found), buildings
-(footprints), building_walls (lines), building_roofs (polygons with Z), run_info (a table, one row
-per run) and edits (a table of a person's tree edits, kept and re-applied by every run). Each
+Layers: trees (points at the trunk), dbh (the same trees as circles as wide as their trunks), crowns (polygons),
+stems (every trunk found), buildings (footprints), building_walls (lines), building_roofs (polygons with Z), run_info
+(a table, one row per run) and edits (a table of a person's tree edits, kept and re-applied by every run). Each
 layer's description says the units. Empty values are NULL, never a made-up number.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 from .grids import gdal_errors
@@ -16,7 +17,7 @@ from .inuse import replace
 from .units import CrsUnits
 
 CONTRACT_VERSION = 6  # (the major: a reader must change when it goes up)
-CONTRACT_MINOR = 0  # (6.0, Fen 261220: what a reader may ignore; a reader takes any minor of a major it knows)
+CONTRACT_MINOR = 1  # (6.1, Fen 261222: the layer dbh; what a reader may ignore, so it takes any minor of a 6)
 
 TREE_FIELDS = [
     ("tree_id", "int"),
@@ -236,6 +237,18 @@ def _write(path, units: CrsUnits, trees=None, buildings=None, run_info: dict | N
                 add(lyr, TREE_FIELDS, rec, p)
             lyr.CommitTransaction()
             lyr = layer(
+                "dbh",
+                ogr.wkbPolygon,
+                TREE_FIELDS,
+                f"Each tree's trunk as a circle as wide as its DBH, centred on its point in trees, with its fields "
+                f"(several stems: one circle, the equivalent DBH). A tree with no DBH has no circle. {unit_note}",
+            )
+            lyr.StartTransaction()
+            for rec in trees.records:
+                if rec.get("dbh"):
+                    add(lyr, TREE_FIELDS, rec, _circle(rec["x"], rec["y"], rec["dbh"] / 2))
+            lyr.CommitTransaction()
+            lyr = layer(
                 "trunks",
                 ogr.wkbLineString25D,
                 TRUNK_FIELDS,
@@ -419,6 +432,20 @@ def wall_face(w: dict):
         ring.AddPoint(p[0] + dx * t, p[1] + dy * t, z)
     ring.AddPoint(p[0] + dx * top[0][0], p[1] + dy * top[0][0], base)
     g = ogr.Geometry(ogr.wkbPolygon25D)
+    g.AddGeometry(ring)
+    return g
+
+
+def _circle(x: float, y: float, r: float, sides: int = 72):
+    """A round polygon (72 sides: within 0.1 % of the radius), counter-clockwise."""
+    from osgeo import ogr
+
+    ring = ogr.Geometry(ogr.wkbLinearRing)
+    for k in range(sides):
+        a = 2 * math.pi * k / sides
+        ring.AddPoint_2D(x + r * math.cos(a), y + r * math.sin(a))
+    ring.CloseRings()
+    g = ogr.Geometry(ogr.wkbPolygon)
     g.AddGeometry(ring)
     return g
 

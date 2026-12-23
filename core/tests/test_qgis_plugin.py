@@ -1010,3 +1010,153 @@ def test_on_windows_the_last_runs_layers_leave_the_map_before_their_files_are_wr
     monkeypatch.setattr(inuse, "held", lambda _p: [str(ground)])
     monkeypatch.setattr(_part("step_run").time, "sleep", lambda _s: None)
     assert not dock._let_go() and "Newbuild_combined_ground.tif can't be replaced" in said[-1]
+
+
+class Node:
+    """A layer or a group in the Layers panel."""
+
+    def __init__(self, name, layer=None):
+        self.title, self.lyr, self.kids, self.shown, self.open = name, layer, [], True, True
+
+    def name(self):
+        return self.title
+
+    def layer(self):
+        return self.lyr
+
+    def children(self):
+        return list(self.kids)
+
+    def itemVisibilityChecked(self):  # noqa: N802
+        return self.shown
+
+    def setItemVisibilityChecked(self, on):  # noqa: N802
+        self.shown = on
+
+    def setExpanded(self, on):  # noqa: N802
+        self.open = on
+
+    def addLayer(self, layer):  # noqa: N802
+        self.kids.append(Node(layer.name(), layer))
+        return self.kids[-1]
+
+    def insertLayer(self, i, layer):  # noqa: N802
+        self.kids.insert(i, Node(layer.name(), layer))
+        return self.kids[i]
+
+    def addGroup(self, name):  # noqa: N802
+        self.kids.append(Node(name))
+        return self.kids[-1]
+
+    def insertGroup(self, i, name):  # noqa: N802
+        self.kids.insert(i, Node(name))
+        return self.kids[i]
+
+    def addChildNode(self, node):  # noqa: N802
+        self.kids.append(node)
+
+    def removeChildNode(self, node):  # noqa: N802
+        self.kids.remove(node)
+
+    def findGroup(self, name):  # noqa: N802
+        return next((k for k in self.kids if k.lyr is None and k.title == name), None)
+
+    def findGroups(self, _deep=False):  # noqa: N802
+        return [g for k in self.kids if k.lyr is None for g in [k, *k.findGroups()]]
+
+    def findLayers(self):  # noqa: N802
+        return [n for k in self.kids for n in ([k] if k.lyr is not None else k.findLayers())]
+
+
+def test_only_the_clouds_are_on_and_the_checking_layers_go_under_advanced(plugin, tmp_path, monkeypatch):
+    """Fen 261222: everything but the two final clouds and the two grounds in a group "Advanced" at the bottom (the
+    categories file keeps its own), and only the point clouds switched on when first loaded."""
+    dock = importlib.import_module("ridge_points.dock").RidgePointsDock(None)
+    res = _part("step_results")
+
+    class Layer:
+        def __init__(self, _path, name, *_a):
+            self.title, self.selectionChanged = name, Signal()
+
+        def name(self):
+            return self.title
+
+        def isValid(self):  # noqa: N802
+            return True
+
+        def featureCount(self):  # noqa: N802
+            return 3
+
+    root = Node("root")
+    for kind in ("QgsPointCloudLayer", "QgsRasterLayer", "QgsVectorLayer"):
+        monkeypatch.setattr(res, kind, type(kind, (Layer,), {}))
+    for look in ("_hillshade", "_in_steps", "_keep_look", "_trunk_brown"):
+        monkeypatch.setattr(res, look, lambda *_a: None)
+    monkeypatch.setattr(Project, "layerTreeRoot", lambda _s: root)
+    monkeypatch.setattr(Project, "addMapLayer", lambda *_a: None, raising=False)
+    monkeypatch.setattr(dock, "_style_clouds", lambda *_a: 0)
+
+    def made(name):
+        (tmp_path / name).write_text("x")
+        return str(tmp_path / name)
+
+    keys = dict(gpkg="Ridge Points to Ridge_New_261222.gpkg", state_cloud="air.copc.laz", scan1_final="g.copc.laz")
+    keys.update(scan1_cloud="all.copc.laz", ground="c.tif", ground_air="a.tif", ground_change="d.tif")
+    out = {k: made(v) for k, v in keys.items()}
+    quality = {"ground_vs_reference": made("q.tif"), "density": made("n.tif")}
+    monkeypatch.setattr(dock, "_outputs", lambda: out)
+    monkeypatch.setattr(dock, "_scan_outputs", lambda: {"paths": made("p.gpkg"), "quality": quality})
+    dock.inputs["name"] = "New"
+    dock.load_results()
+
+    group = root.findGroup("RidgePoints: New")
+    clouds = ["FINAL airborne scan: air.copc.laz", "FINAL ground scan: g.copc.laz"]
+    grounds = ["Ground (combined: build terrain from this)", "Ground: airborne alone"]
+    assert [k.name() for k in group.children()] == [Path(out["gpkg"]).stem, *clouds, *grounds, "Advanced"]
+    own, advanced = group.children()[0], group.children()[-1]
+    assert [n.name() for n in own.findLayers()][:3] == ["Trees", "DBH", "Trunks"]
+    assert {n.name() for n in advanced.findLayers()} == {
+        "Labelled, every point: all.copc.laz", "Ground: change from the airborne ground", "Scan paths",
+        "Quality: scan ground minus reference ground", "Quality: point density",
+    }  # fmt: skip
+    assert [n.name() for n in group.findLayers() if n.shown] == clouds
+    assert own.shown and advanced.shown and not own.open and not advanced.open  # (one tick shows a layer)
+
+    # Loaded again (after a tree edit): what a person switched on stays on, and a hidden final cloud comes back.
+    own.findLayers()[1].shown, group.children()[2].shown = True, False
+    dock.load_results()
+    assert [n.name() for n in root.findGroup("RidgePoints: New").findLayers() if n.shown] == ["DBH", *clouds]
+
+
+def test_a_project_loaded_by_an_earlier_version_starts_with_only_the_clouds_on(plugin, tmp_path, monkeypatch):
+    """Its layers were all on because that was the default then, not because a person chose them."""
+    dock = importlib.import_module("ridge_points.dock").RidgePointsDock(None)
+    old = Node("RidgePoints: New")
+    old.addGroup("Ridge Points to Ridge_New_261222").addLayer(type("L", (), {"name": lambda _s: "Trees"})())
+    root = Node("root")
+    root.addChildNode(old)
+    res = _part("step_results")
+
+    class Trees(QtClass):
+        def name(self):
+            return "Trees"
+
+        def isValid(self):  # noqa: N802
+            return True
+
+        def featureCount(self):  # noqa: N802
+            return 1
+
+    monkeypatch.setattr(res, "QgsVectorLayer", Trees)
+    monkeypatch.setattr(res, "_trunk_brown", lambda *_a: None)
+    monkeypatch.setattr(Project, "layerTreeRoot", lambda _s: root)
+    monkeypatch.setattr(Project, "addMapLayer", lambda *_a: None, raising=False)
+    monkeypatch.setattr(dock, "_style_clouds", lambda *_a: 0)
+    gp = tmp_path / "Ridge Points to Ridge_New_261222.gpkg"
+    gp.write_text("x")
+    monkeypatch.setattr(dock, "_outputs", lambda: {"gpkg": str(gp)})
+    monkeypatch.setattr(dock, "_scan_outputs", lambda: {})
+    dock.inputs["name"] = "New"
+    dock.load_results()
+    assert not any(n.shown for n in root.findGroup("RidgePoints: New").findLayers())
+    assert root.findGroup("RidgePoints: New").findGroup("Advanced") is None  # (nothing to put in it)

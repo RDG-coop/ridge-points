@@ -3,6 +3,11 @@
 Ridge reads these files; neither plugin imports the other. Change this only with Fen, and tell the
 Ridge thread what changed.
 
+## Version 6.1 *(Fen 261222; written from 0.8.9.5)*
+
+Adds one layer to the GeoPackage, `dbh` (section 2): each tree's trunk as a circle. Nothing else changed, so a reader
+of 6.0 reads 6.1 as it is.
+
 ## Version 6.0 *(Fen 261220; written by Ridge Points from its next build, 0.8.8)*
 
 What a run writes now carries **two numbers**: `contract_version` (the major, an integer) and `contract_minor`
@@ -158,6 +163,13 @@ rings, out of 8); its `height` and widths are from its own points; `crown_base` 
 stems are one tree only where the scan shows the trunk they grow from below them; its `dbh` is then
 √(Σ DBH²) as before.
 
+### Layer `dbh` (polygons) *(6.1)*
+
+The same trees as round circles, as wide as their trunks: centred on the tree's point in `trees`, `dbh` across, with
+the same fields and values as that point. A tree with several stems has one circle, of its equivalent DBH. **A tree
+whose `dbh` is NULL has no circle**, so there are usually fewer circles than trees. (72-sided polygons, within 0.1 %
+of the radius: read `dbh`, not the polygon's width.)
+
 ### Layer `trunks` (3D lines) *(v5)*
 
 Each traced tree's trunks, up their centres, at real elevations: `tree_id`, `kind` (`ground`: a stem
@@ -194,7 +206,7 @@ trees. Ridge needn't read it.
 | Field | Meaning |
 |---|---|
 | `contract_version` | The contract's major version: 6 *(it said "this document's version (1)" here until 6.0; it was 5)* |
-| `contract_minor` | *(6.0)* The minor version: 0 |
+| `contract_minor` | *(6.0)* The minor version: 1 since 0.8.9.5 (0 before) |
 | `outputs` | *(6.0)* JSON: every file the run made, `[{"role", "path", "bytes", "sha256"}]`, paths relative to the GeoPackage's folder (the roles: section "Version 6.0") |
 | `plugin_version` | RidgePoints version |
 | `run_at` | Date and time (ISO 8601) |

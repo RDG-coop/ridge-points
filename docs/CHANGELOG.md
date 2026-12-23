@@ -4,6 +4,18 @@ What each version did, newest first. Moved out of `docs/STATUS.md` on 2026-12-16
 "Now (x)" headings becoming plain versions). The engine's decisions are in `engine/docs/DECISIONS.md`.
 
 
+## 0.8.9.5 (2026-12-22)
+
+- **A new layer, DBH** (Fen): each tree's trunk as a round circle at its true size, with the same information as its
+  tree point. A tree whose trunk wasn't measured has no circle, and the report says how many. It is in the categories
+  file as `dbh` (contract 6.1: nothing else changed for Ridge). A site run before needs *Run again* to get it.
+- **A shorter Layers panel** (Fen): the main group holds the two final clouds, the two grounds and the "Ridge Points to
+  Ridge…" group. Everything else (every point, the change from the airborne ground, scan paths, quality maps) is in a
+  closed group, "Advanced", at the bottom.
+- **Only the point clouds are switched on when first loaded** (Fen). Tick a layer to see it; it stays on when the
+  results are loaded again.
+- Merging or reassessing trees works from the DBH layer too.
+
 ## 0.8.9.4 (2026-12-22)
 
 - **No longer marked experimental**, and offered through RDG's plugin repository: add

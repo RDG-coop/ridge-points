@@ -76,7 +76,7 @@ class PostStep:
         for style, tip in self.STYLES:
             row.addWidget(panel_qt.small_button(style, lambda _=False, st=style: self.colour_clouds(st), tip))
         lay.addLayout(row)
-        lay.addWidget(QLabel("<b>Trees</b>: select them on the map (the Trees or Crowns layer)"))
+        lay.addWidget(QLabel("<b>Trees</b>: tick Trees, DBH or Crowns in the Layers panel, and select on the map"))
         from qgis.PyQt.QtWidgets import QCheckBox
 
         self.follow_box = QCheckBox("Show only the selected trees' points")
@@ -1152,7 +1152,10 @@ class PostStep:
         gp = self._outputs().get("gpkg")
         layer = self.iface.activeLayer() if self.iface else None
         if not gp or not isinstance(layer, QgsVectorLayer) or "tree_id" not in layer.fields().names():
-            self.say("Click the Trees or Crowns layer in the Layers panel, and select the trees on the map.", True)
+            self.say(
+                "Tick and click the Trees, DBH or Crowns layer in the Layers panel, and select the trees on the map.",
+                True,
+            )
             return
         ids = [f["tree_id"] for f in layer.selectedFeatures()]
         try:

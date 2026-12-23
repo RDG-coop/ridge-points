@@ -222,6 +222,9 @@ class SiteJob(GroundPart, BuildingsPart, TreesPart, CloudsPart, Steps):
         # The GeoPackage.
         self._stop_if_cancelled()
         p(0.8, "Writing the GeoPackage")
+        if trs is not None and trs.records:
+            n = sum(1 for r in trs.records if r.get("dbh"))
+            rep.info(f"DBH: {n} have a DBH circle, {len(trs.records) - n} have no measured trunk (so no circle).")
         run_info = {
             "plugin_version": __version__,
             "run_at": time.strftime("%Y-%m-%dT%H:%M:%S"),

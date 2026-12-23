@@ -27,7 +27,7 @@
    scans (recordings or point cloud files) and the airborne scan, press *Assess* in *Step 3* to see
    what is needed, then *Step 4: Run*. Results go into `Lidar_<code>` in the project folder;
    *Step 5: Results › Load the results* puts them on the map. First-time steps: `docs/TESTING.md`.
-8. **Fix trees** (optional): select trees from the state canopy on the map (Trees or Crowns layer),
+8. **Fix trees** (optional): select trees from the state canopy on the map (Trees, DBH or Crowns layer, ticked first),
    then *Step 6: Post Processing › Merge selected* or *Reassess selected*. The edit is kept and the run repeats the
    trees step to apply it.
 

@@ -111,12 +111,25 @@ def test_everything_on_a_made_up_site(site, fake_roofer):
     assert u["height"] == pytest.approx(UNDERSTORY[3], abs=1)
     assert all(r["ground_z"] is not None for r in trees)
     assert len({r["tree_id"] for r in trees}) == 4
+    # Each trunk as a circle as wide as its DBH, with everything its point says; no trunk measured, no circle.
+    circles, cdesc = layer_rows(job.outputs["gpkg"], "dbh")
+    assert "no circle" in cdesc and {c["tree_id"] for c in circles} == {r["tree_id"] for r in trees if r["dbh"]}
+    assert len(circles) == 2 and "2 have a DBH circle, 2 have no measured trunk" in text
+    for c in circles:
+        point = next(r for r in trees if r["tree_id"] == c["tree_id"])
+        assert {k: v for k, v in c.items() if k != "_geom"} == {k: v for k, v in point.items() if k != "_geom"}
+        x0, x1, y0, y1 = c["_geom"].GetEnvelope()
+        assert (x1 - x0, y1 - y0) == pytest.approx((c["dbh"], c["dbh"]), rel=0.002)
+        assert ((x0 + x1) / 2, (y0 + y1) / 2) == pytest.approx(
+            (point["_geom"].GetX(), point["_geom"].GetY()), abs=1e-3
+        )
+        assert c["_geom"].GetArea() == pytest.approx(np.pi * c["dbh"] ** 2 / 4, rel=0.005)
     trunks, _ = layer_rows(job.outputs["gpkg"], "trunks")
     assert len(trunks) == 2 and all(r["kind"] == "ground" for r in trunks)
     crowns_layer, _ = layer_rows(job.outputs["gpkg"], "crowns")
     assert len(crowns_layer) == 4
     info, _ = layer_rows(job.outputs["gpkg"], "run_info")
-    assert len(info) == 1 and (info[0]["contract_version"], info[0]["contract_minor"]) == (6, 0)
+    assert len(info) == 1 and (info[0]["contract_version"], info[0]["contract_minor"]) == (6, 1)
     assert info[0]["units"] == "US survey foot"
 
     # Labelled clouds beside the sources, with TreeID (in 3D) and BuildingID.

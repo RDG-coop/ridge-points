@@ -3,7 +3,10 @@
 Where things stand, on one page. Open issues on GitHub are the backlog (labels `bug`, `watch`, `future`,
 `needs Fen`). What each version did: `docs/CHANGELOG.md`. Decisions: `docs/DECISIONS.md`.
 
-## Now (0.8.9.4, built 2026-12-22)
+## Now (0.8.9.5, built 2026-12-22)
+
+0.8.9.5: a DBH layer (trunks as circles at true size), an "Advanced" group for the checking layers, and only the point
+clouds on when first loaded. Tried in QGIS off screen on Farmhouse; not yet on Fen's Mac.
 
 0.8.9.4: no longer marked experimental, and offered through RDG's plugin repository (`RDG-coop/RDG-Plugins`). The
 plugin works as 0.8.9.2.

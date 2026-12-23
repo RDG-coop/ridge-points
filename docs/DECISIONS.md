@@ -26,6 +26,8 @@ the original order kept within a day); before 0.8, the list from `docs/STATUS.md
 
 | Date | Decision | Why |
 |---|---|---|
+| 261222 | **A layer `dbh`: one circle per tree with a measured trunk, at true size, with the tree point's fields** (contract 6.1). Several stems: one circle, the equivalent DBH. | Fen: "a layer 'DBH' which is just round circles representing the DBH of trees, with the same information that the tree points has". No circle where nothing was measured: never a made-up value. |
+| 261222 | **Loaded results: the two final clouds, the two grounds and the categories group on top; the rest in "Advanced" at the bottom; only the clouds switched on.** The groups stay ticked and their layers unticked, so one tick shows a layer. | Fen: "So that all those test layers and the route etc dont take up too much space … So only the point clouds are visible". |
 | 261222 | **Ridge Points is no longer marked experimental, and releases reach people through RDG's plugin repository** (`RDG-coop/RDG-Plugins`, read daily from the newest release); installing from a zip stays. | Fen: "Both can be stable" (brief `2026-12-22-fenjoh-plugin-repository.md`, pull request 14). |
 | 261222 | **The maintainers' Claude publishes the releases**, once a build has results, unless Fen says otherwise. | Fen, 2026-12-21: "build all the way thru to the zips and release." |
 | 261222 | **The maintainers' Claude merges its own builds' pull requests** into `RDG-coop/ridge-points` `main`, once the full tests pass; contributors' pull requests stay Fen's to merge. | Fen: "You merge them." |

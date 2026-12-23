@@ -27,6 +27,7 @@ from .look import (
     _in_steps,
     _keep_look,
     _small_circles,
+    _trunk_brown,
 )
 from .points_core import engine, log
 from .points_core import panel as P
@@ -52,7 +53,7 @@ class ResultsStep:
                 "Load the results",
                 self.load_results,
                 "Add what was made to the map: the scans, their walking paths and quality map, and (once they "
-                "are found) the trees, buildings, ground and labelled clouds",
+                "are found) the trees, buildings, ground and labelled clouds. Only the point clouds are switched on",
             )
         )
         row.addWidget(
@@ -147,6 +148,8 @@ class ResultsStep:
         if not rows:
             self.files_box.addItem("Nothing yet: run first.")
 
+    ADVANCED = "Advanced"  # (Fen 261222: everything but the final clouds, the two grounds and the categories file)
+
     def load_results(self):
         out, scan = self._outputs(), self._scan_outputs()
         if not out and not scan.get("classify"):
@@ -158,14 +161,27 @@ class ResultsStep:
         name = self.inputs.get("name") or names.site_of(out.get("gpkg", "site"))
         root = proj.layerTreeRoot()
         group = root.findGroup(f"RidgePoints: {name}") or root.insertGroup(0, f"RidgePoints: {name}")
+        # (Fen 261222: only the clouds shown when first loaded; what a person switched on since stays on)
+        on = set()
+        if group.findGroup(self.ADVANCED):
+            on = {n.name() for n in group.findLayers() if n.itemVisibilityChecked()}
         for child in list(group.children()):
             group.removeChildNode(child)
         added = 0
+
+        def put(lyr, where, shown=False):
+            proj.addMapLayer(lyr, False)
+            node = where.addLayer(lyr) if where is not group else group.insertLayer(len(group.children()) - 1, lyr)
+            node.setItemVisibilityChecked(shown or lyr.name() in on)
+            node.setExpanded(shown)  # (a legend open only for what is shown)
+
         gp = out.get("gpkg")
         if gp and os.path.isfile(gp):  # (Fen 261220: its layers in a group of their own, named as the file)
             own = group.addGroup(Path(gp).stem)
+            own.setExpanded(False)
             for layer_name, label in (
                 ("trees", "Trees"),
+                ("dbh", "DBH"),  # (Fen 261222: round circles as wide as the trunks)
                 ("trunks", "Trunks"),
                 ("crowns", "Crowns"),
                 ("crowns_outside", "Crowns of trees outside the boundary"),
@@ -177,17 +193,19 @@ class ResultsStep:
             ):
                 lyr = QgsVectorLayer(f"{gp}|layername={layer_name}", label, "ogr")
                 if lyr.isValid() and lyr.featureCount() > 0:
-                    proj.addMapLayer(lyr, False)
-                    own.addLayer(lyr)
+                    if layer_name == "dbh":
+                        _trunk_brown(lyr)
+                    put(lyr, own)
                     added += 1
-                    if layer_name in ("trees", "crowns"):
+                    if layer_name in ("trees", "dbh", "crowns"):
                         lyr.selectionChanged.connect(self._trees_selected)
+        advanced = group.addGroup(self.ADVANCED)  # (put() keeps it at the bottom)
+        advanced.setExpanded(False)
         for key in ("state_cloud",):  # (Fen 261220: FINAL, as the ground scan's)
             if out.get(key) and os.path.isfile(out[key]):
                 lyr = QgsPointCloudLayer(out[key], f"{self.AIR_FINAL}{Path(out[key]).name}", "copc")
                 if lyr.isValid():
-                    proj.addMapLayer(lyr, False)
-                    group.addLayer(lyr)
+                    put(lyr, group, True)
                     added += 1
         labelled = 0
         finals = {k[: -len("_final")] for k in out if k.startswith("scan") and k.endswith("_final")}
@@ -195,29 +213,25 @@ class ResultsStep:
             if not (key.startswith("scan") and key.endswith(("_cloud", "_final")) and os.path.isfile(path)):
                 continue
             final = key.endswith("_final")
-            name = f"FINAL ground scan: {Path(path).name}" if final else f"Labelled, every point: {Path(path).name}"
-            lyr = QgsPointCloudLayer(path, name, "copc")
+            label = f"FINAL ground scan: {Path(path).name}" if final else f"Labelled, every point: {Path(path).name}"
+            lyr = QgsPointCloudLayer(path, label, "copc")
             if lyr.isValid():
-                proj.addMapLayer(lyr, False)
-                node = group.addLayer(lyr)
-                if not final and key[: -len("_cloud")] in finals and node is not None:
-                    node.setItemVisibilityChecked(False)  # the final one is shown; this one is there to compare
+                spare = not final and key[: -len("_cloud")] in finals  # (there to compare with the final one)
+                put(lyr, advanced if spare else group, not spare)
                 added += 1
                 labelled += 1
         cloud = scan.get("classify")
         if not labelled and cloud and os.path.isfile(cloud):  # built, and not labelled yet: the scans themselves
             lyr = QgsPointCloudLayer(cloud, f"Ground scans: {Path(cloud).name}", "pdal")
             if lyr.isValid():
-                proj.addMapLayer(lyr, False)
-                group.addLayer(lyr)
+                put(lyr, group, True)
                 added += 1
-        styles = self._style_clouds(group, gp)
         grounds = (  # (Fen 261220: the combined ground and the airborne ground alone, and what the scans changed)
-            ("ground", "Ground (combined: build terrain from this)", "hillshade", True),
-            ("ground_air", "Ground: airborne alone", "hillshade", False),
-            ("ground_change", "Ground: change from the airborne ground", "signed", False),
+            ("ground", "Ground (combined: build terrain from this)", "hillshade", group),
+            ("ground_air", "Ground: airborne alone", "hillshade", group),
+            ("ground_change", "Ground: change from the airborne ground", "signed", advanced),
         )
-        for key, label, look, shown in grounds:
+        for key, label, look, where in grounds:
             tif = out.get(key)
             if not tif or not os.path.isfile(tif) or (key == "ground_air" and tif == out.get("ground")):
                 continue
@@ -225,15 +239,18 @@ class ResultsStep:
             if lyr.isValid():
                 _hillshade(lyr) if look == "hillshade" else _in_steps(lyr, look)
                 _keep_look(lyr)
-                proj.addMapLayer(lyr, False)
-                group.addLayer(lyr).setItemVisibilityChecked(shown)
+                put(lyr, where)
                 added += 1
-        added += self._load_scan_layers(group)
+        added += self._load_scan_layers(advanced, put)
+        if not advanced.findLayers():
+            group.removeChildNode(advanced)
+        styles = self._style_clouds(group, gp)
         self._fill_files()
         self._open("results")
         self._refresh_status()
         self.say(
-            f"Loaded {added} layers into the group RidgePoints: {name}."
+            f"Loaded {added} layers into the group RidgePoints: {name}. Only the point clouds are switched on: tick "
+            "any other layer to see it."
             + (f" {styles} style files (.qml) were written beside the clouds." if styles else "")
         )
 
@@ -243,16 +260,16 @@ class ResultsStep:
         ("density", "Quality: point density"),
     )
 
-    def _load_scan_layers(self, group) -> int:
-        """What the scan engine wrote beside the points: the walking paths and the quality map."""
+    def _load_scan_layers(self, group, put) -> int:
+        """What the scan engine wrote beside the points: the walking paths and the quality map. put(layer, group)
+        adds each."""
         outs = self._scan_outputs()
-        proj, added = QgsProject.instance(), 0
+        added = 0
         paths = outs.get("paths")
         if paths and os.path.isfile(paths):
             lyr = QgsVectorLayer(paths, "Scan paths", "ogr")
             if lyr.isValid():
-                proj.addMapLayer(lyr, False)
-                group.addLayer(lyr)
+                put(lyr, group)
                 added += 1
         for key, label in self.QUALITY:
             tif = (outs.get("quality") or {}).get(key)
@@ -261,9 +278,7 @@ class ResultsStep:
                 if lyr.isValid():
                     _in_steps(lyr, {"ground_vs_reference": "signed", "scans_disagree": "apart"}.get(key, "density"))
                     _keep_look(lyr)
-                    proj.addMapLayer(lyr, False)
-                    node = group.addLayer(lyr)
-                    node.setItemVisibilityChecked(key == "ground_vs_reference")
+                    put(lyr, group)
                     added += 1
         return added
 
