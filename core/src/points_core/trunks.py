@@ -17,6 +17,7 @@ In elevation a trunk is obvious: a column of round slices rising from the ground
    the two together (a trunk going down is never wider than the stems above it added up; brush
    between two trees is not a trunk; Fen 2026-12-06). Stems starting higher up, at a trunk, are its
    forks.
+5. **Widths**: each tree's stems are measured again as whole trunks, none wider than below (`taper.py`).
 
 Plain functions on arrays; every length in the CRS's units (the settings are in feet and converted).
 """
@@ -31,7 +32,7 @@ import numpy as np
 from .pipelines import FT
 from .stems import robust_circle
 
-RULES = 7  # bumped whenever the tracing rules change, so runs from before trace again (cache keys)
+RULES = 8  # bumped whenever the tracing rules change, so runs from before trace again (cache keys)
 
 
 @dataclass(frozen=True)
@@ -742,6 +743,51 @@ def _stems_above(judged, chains, x, y, h, units):
             judged[i].update(loose=False, low_fork=False, why="nothing above it (a stump, a rock or a post?)")
 
 
+def narrow_upward(trees, chains, judged, x, y, h, units, st: TraceSettings) -> dict:
+    """Every stem of the trees found, held to the rule that a trunk only narrows going up (`taper.py`): its rings,
+    DBH and place set from the widths measured together. Which trees there are does not change; a stem that keeps
+    swelling, or shows too little to be measured, is marked uneven (less sure). Changes chains, judged and trees in
+    place; returns the counts."""
+    from . import taper
+
+    f, fz = units.to_crs(FT), units.z_to_crs(FT)
+    n = dict(kept=0, measured=0, evened=0, swelling=0, left_out=0)
+    members = sorted({m for t in trees for m in t["members"]})
+    if not members:
+        return n
+    levels = np.unique([r[0] for m in members for r in chains[m]])
+    near = _Slices(x, y, h, levels, st.half_ft * fz, 2 * f).near
+    at = st.dbh_ft * fz
+    for m in members:
+        old, j = chains[m], judged[m]
+        new, how = taper.hold(old, near, units)
+        n[how] += 1
+        n["left_out"] += len(old) - len(new)
+        swelling = taper.swells(old)
+        n["swelling"] += swelling
+        chains[m] = [[float(v) for v in r] for r in new]
+        if "dbh" not in j:  # (a fork: no DBH of its own)
+            continue
+        if how == "evened" or swelling:
+            j["uneven"] = True
+        r = taper.at_height(new, at)
+        close = sum(abs(q[0] - at) <= 1.5 * fz for q in new)
+        j.update(dbh=2 * r, dbh_in=2 * r / f * 12, dbh_estimated=bool(j["dbh_estimated"] or close < 2))
+        if new[0][0] == old[0][0]:
+            j.update(x=float(new[0][1]), y=float(new[0][2]))
+    for t in trees:
+        g = [judged[m] for m in t["ground_stems"]]
+        t.update(
+            x=float(np.mean([j["x"] for j in g])),
+            y=float(np.mean([j["y"] for j in g])),
+            dbh=float(np.sqrt(sum(j["dbh"] ** 2 for j in g))),
+            dbh_in=float(np.sqrt(sum(j["dbh_in"] ** 2 for j in g))),
+            dbh_estimated=any(j["dbh_estimated"] for j in g),
+            uneven=all(j.get("uneven", False) for j in g),
+        )
+    return n
+
+
 def trace(x, y, h, units, st: TraceSettings | None = None, progress=None) -> dict:
     """Everything above, on the ground-based scan's points (x, y, height above ground). Returns
     {rings, chains (trunk parts), judged, trees, counts}."""
@@ -780,6 +826,8 @@ def trace(x, y, h, units, st: TraceSettings | None = None, progress=None) -> dic
         )
     _stems_above(judged, chains, x, y, h, units)
     trees = group(chains, judged, R, units, st, (x, y, h)) if chains else []
+    chains = [trunk_part(c) for c in chains]
+    widths = narrow_upward(trees, chains, judged, x, y, h, units, st)
     why = Counter(j["why"] for j in judged if not j["trunk"] and not j["loose"] and j["n"] >= 5)
     counts = dict(
         rings=len(R),
@@ -792,12 +840,11 @@ def trace(x, y, h, units, st: TraceSettings | None = None, progress=None) -> dic
         not_trunks=dict(why.most_common()),
         stacked=stacked,
         brief=len(brief),
-        wide_rings=sum(j.get("wide_rings", 0) for j in judged if j["trunk"] or j["loose"]),
-        wide_stems=sum(j.get("wide_rings", 0) > 0 for j in judged if j["trunk"] or j["loose"]),
+        widths=widths,
     )
     p.done("Trunks traced")
     return dict(
-        chains=[[[float(v) for v in r] for r in trunk_part(c)] for c in chains],
+        chains=[[[float(v) for v in r] for r in c] for c in chains],
         judged=judged,
         trees=trees,
         counts=counts,

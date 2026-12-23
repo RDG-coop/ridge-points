@@ -205,7 +205,7 @@ at the end ask a person. The steps fall in three classes, and that is their orde
 | 0. Assess | Without running anything: does each recording have GPS, how good (plain, float, RTK fixed), how long was the walk; is each scan in the project's system; what will be needed from a person | - | Built 0.8 (`points_core.assess`, the panel's "Assess the scans") |
 | 1. Build | The walking path, the coloured points, strays out | - | Built |
 | 2. Check itself | Doubled areas; walls plumb | 1 | Built (reported) |
-| 2a. Path correction from returns | When the walk doubles itself by more than 1 ft where it returns, and the rebuilt walk agrees better | 1 | A tick box (Advanced) |
+| 2a. Path correction from returns | When the walk doubles itself by more than 1 ft where it returns; kept only if walls and ground seen twice agree at least as well, and the rebuilt walk's returns better | 1 | On by default; a tick box (Advanced) |
 | 2b. Level by the walls | When the walls agree with each other that the whole scan leans (each half of the scan leans the way the whole does), it is turned as one body until they stand plumb. Judged by surveyed points when there are any, else by the reference ground. Newbuild site: walls 0.48 to 0.27 deg, miss at 18 Emlid points RMS 0.74 to 0.66 ft; the Woodland barn refuses (its halves disagree) | 1 | Built 0.8 (`level`) |
 | 3. Place in plan | Fit to airborne buildings, then GPS, then match onto a placed scan | 2 | Built |
 | 4a. Height: one offset | From the reference ground. Always | 2 | Built |
@@ -314,10 +314,13 @@ pull the good ones.
 
 - **Doubled areas** (`revisit_check`): every place the walk returns to; how far apart the two
   passes landed. Built.
+- **Surfaces seen twice** (`seen_twice`): each wall and patch of ground the walk saw at two times, from anywhere, and
+  how far apart the two sightings are. What a correction is judged by (0.8.9.6).
 - **Tilt**: the path's "up" against gravity. Tilt drift is the main drift on long walks. Built.
 - **Path correction** (`path_correct`, a tier): only for a scan that has failed a check (doubled
-  areas over 10 cm, a refused height, a refused merge). Every return is in the fit (0.8.9.2; holding one out left it
-  uncorrected); kept only if the walk, measured again on the rebuilt points, agrees better where it returns.
+  areas over 10 cm, a refused height, a refused merge). The path is levelled by gravity first, then passes are matched
+  on it, afresh each round and wider once the close ones agree (0.8.9.6). Kept only if surfaces seen twice agree at
+  least as well (`seen_twice`), and the walk's returns, measured again on the rebuilt points, better.
 - **Height drift along the walk** (`path_height`, a tier; Built 0.8): every second of the walk,
   the scan's own ground under the scanner (the scanner's height above it is measured from the
   lidar, so kneeling makes no difference) is compared with the airborne ground. The slow part of

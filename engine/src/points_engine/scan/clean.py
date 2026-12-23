@@ -117,15 +117,16 @@ def main():
     # 37 % at 10-20 m (real but naturally sparser surfaces), so the default is the adaptive
     # test below alone.
     n_stat = 0
+    which = np.arange(n_in)  # which point of cloud/ each one is
     if args.outliers == "global":
         tree = cKDTree(P)
         d, _ = tree.query(P, k=args.k + 1, workers=-1)
         md = d[:, 1:].mean(axis=1)
         keep = md <= md.mean() + args.std * md.std()
-        P, rgb, N0 = P[keep], rgb[keep], N0[keep]
+        P, rgb, N0, which = P[keep], rgb[keep], N0[keep], which[keep]
         n_stat = n_in - len(P)
     keep = stray_mask(P, args.spray_ratio)
-    P, rgb, N0 = P[keep], rgb[keep], N0[keep]
+    P, rgb, N0, which = P[keep], rgb[keep], N0[keep], which[keep]
     print(f"outliers: {n_stat} statistical + {int((~keep).sum())} isolated, of {n_in}",
           flush=True)
     before = measure(P)
@@ -150,6 +151,7 @@ def main():
     # 3. measure again on the smoothed cloud
     after = measure(P2)
     write_ply(out / "cloud_clean_local.ply", P2.astype(np.float32), rgb2, nor.astype(np.float32))
+    np.save(out / "kept.npy", which[src].astype(np.int64))  # the point of cloud/ each was smoothed from
     print(json.dumps(stage.finish({
         "points_in": n_in, "outliers_removed": int(n_in - len(P)), "points_out": int(len(P2)),
         "smoother": method, "mls_radius_m": radius,

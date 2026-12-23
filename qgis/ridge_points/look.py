@@ -21,6 +21,35 @@ def _small_circles(renderer):
         pass
 
 
+def _by_time(layer):
+    """A cloud coloured by when in the walk each point was seen (Fen 261222: "can you add that colors showing the
+    layers timing"): red at the start, then yellow, green and blue, to magenta at the end. None where the cloud
+    doesn't say (every time the same)."""
+    from qgis.core import QgsColorRampShader, QgsPointCloudAttributeByRampRenderer
+    from qgis.PyQt.QtGui import QColor
+
+    from .points_core.lasheader import copc_times
+
+    # (from the file: QGIS's own statistics are empty until it has worked them out in the background)
+    lo, hi = copc_times(layer.source()) or (0.0, 0.0)
+    if not (0 <= lo and 1 < hi - lo < 86400):  # (seconds since a walk began; real GPS times are far larger)
+        return None
+    items = []
+    for i in range(11):
+        c, at = QColor(), hi * i / 10
+        c.setHsvF(0.83 * i / 10, 1.0, 0.95)
+        items.append(QgsColorRampShader.ColorRampItem(at, c, f"{int(at // 60)}:{int(at % 60):02d} into the walk"))
+    shader = QgsColorRampShader(0.0, hi)
+    shader.setColorRampType(QgsColorRampShader.Type.Interpolated)
+    shader.setColorRampItemList(items)
+    r = QgsPointCloudAttributeByRampRenderer()
+    r.setAttribute("GpsTime")
+    r.setMinimum(0.0)
+    r.setMaximum(hi)
+    r.setColorRampShader(shader)
+    return r
+
+
 def _trunk_brown(layer):
     """The DBH circles filled brown with a dark edge, so a trunk a foot wide can be seen."""
     from qgis.core import QgsFillSymbol, QgsSingleSymbolRenderer
@@ -39,6 +68,19 @@ def _hillshade(layer):
         r.setZFactor(1.0)
         r.setMultiDirectional(True)
         layer.setRenderer(r)
+    except (AttributeError, TypeError):  # an older QGIS: its own default
+        pass
+    _smooth(layer)
+
+
+def _smooth(layer):
+    """Resampling set to bilinear, zoomed in and zoomed out (Fen 261222), so a ground doesn't show its squares."""
+    try:
+        from qgis.core import QgsBilinearRasterResampler
+
+        f = layer.resampleFilter()
+        f.setZoomedInResampler(QgsBilinearRasterResampler())
+        f.setZoomedOutResampler(QgsBilinearRasterResampler())
     except (AttributeError, TypeError):  # an older QGIS: its own default
         pass
 

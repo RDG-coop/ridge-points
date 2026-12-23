@@ -224,8 +224,8 @@ def _write(path, units: CrsUnits, trees=None, buildings=None, run_info: dict | N
                 ogr.wkbPoint,
                 TREE_FIELDS,
                 f"One point per tree, at the trunk. method: traced (followed from the trunk up in the ground-based "
-                f"scan; trunk_sure 0 = a short or partly hidden stem) or canopy (from the airborne scan's canopy; "
-                f"trunk_found stem = trunk seen, under_top = under the crown's highest point). {unit_note} "
+                f"scan; trunk_sure 0 = a short, partly hidden or swelling stem) or canopy (from the airborne scan's "
+                f"canopy; trunk_found stem = trunk seen, under_top = under the crown's highest point). {unit_note} "
                 f"crown_from: "
                 f"points, or trunk size (closed canopy shared out by DBH: an estimate). DBH "
                 f"measured at dbh_height above ground, base_diameter at base_height. Empty = not measured.",

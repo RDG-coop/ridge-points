@@ -49,14 +49,14 @@ def local_frame(work: Path):
     return np.array(geo["T_utm_map"]), np.array(geo["local_origin_utm"])
 
 
-def find_returns(t, P):
-    """(i, j) sample indices: the path at j is within RETURN_M of where it was at i, more than
+def find_returns(t, P, within=RETURN_M):
+    """(i, j) sample indices: the path at j is within `within` metres of where it was at i, more than
     MIN_GAP_S later; one per STEP_S of the first pass and per separate later visit."""
     tree = cKDTree(P[:, :2])
     out = []
     step = max(1, int(np.searchsorted(t, t[0] + STEP_S)))
     for i in range(0, len(t), step):
-        js = np.array(tree.query_ball_point(P[i, :2], RETURN_M), int)
+        js = np.array(tree.query_ball_point(P[i, :2], within), int)
         js = js[t[js] > t[i] + MIN_GAP_S]
         if not len(js):
             continue

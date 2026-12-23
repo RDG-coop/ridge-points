@@ -119,7 +119,7 @@ class TreesPart:
             "scan": self._key("scan"),
             "s": st.trace.as_dict(),
             "rules": TRACE_RULES,
-            "code": code("trunks", "pipelines", own=(*PDAL_STEP, "site_trees")),
+            "code": code("trunks", "taper", "pipelines", own=(*PDAL_STEP, "site_trees")),
         }
 
         def make_trace():
@@ -135,11 +135,18 @@ class TreesPart:
             f"below, "
             f"{c['forks']} forks traced above); {c['rings']:,} round slices found."
         )
-        if c.get("wide_rings"):
+        w = c.get("widths") or {}
+        if w.get("measured") or w.get("evened"):
             rep.info(
-                f"{c['wide_rings']:,} round slices on {c['wide_stems']} trunks were set aside when measuring "
-                "their width: each was much wider than the trunk below it (a trunk only narrows going up, "
-                "or divides), so it had taken in brush, a branch or a neighbouring stem."
+                f"A trunk only narrows going up: {w['measured'] + w['evened']:,} stems had a round slice wider "
+                f"than one below it. {w['measured']:,} were measured again as whole trunks; {w['evened']:,} showed "
+                f"too little bark for that, so their own widths were evened out and they count as less sure. "
+                f"{w['left_out']:,} slices showing no bark at the trunk's width were left out."
+            )
+        if w.get("swelling"):
+            rep.info(
+                f"{w['swelling']:,} stems kept getting wider going up, as no trunk does (likely a ring round several "
+                "stems, or brush): kept as less sure; worth a look."
             )
         weight = _Grid.read(ground.outputs["weight"], expect=spec) if ground.outputs.get("weight") else None
         kept, dropped = C3.keep_traced(tr["trees"], weight)
@@ -423,7 +430,7 @@ class TreesPart:
                 crown_from="trunk size" if t["tree_id"] in by_size else "points",
                 forks=t["forks"],
                 dbh_estimated=int(t["dbh_estimated"]),
-                trunk_sure=0 if t["loose"] else 1,
+                trunk_sure=0 if t["loose"] or t.get("uneven") else 1,
             )
             recs.append(rec)
             wkb = C3.outline_of(X[m], Y[m], units)

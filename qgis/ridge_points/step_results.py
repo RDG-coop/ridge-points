@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import (
 
 from . import panel_qt
 from .look import (
+    _by_time,
     _hillshade,
     _in_steps,
     _keep_look,
@@ -295,12 +296,18 @@ class ResultsStep:
         ("By class", "Ground, vegetation by height, building, noise"),
         ("By tree", "Each tree its own colour (grey: not a tree)"),
         ("By scan", "Each ground scan its own colour"),
+        (
+            "By time",
+            "When in the walk each point was seen: red at the start, through green and blue, to magenta at the end. "
+            "A wall in two colours side by side was seen twice, in two places",
+        ),
         ("Colour", "The colours the scanner's camera saw"),
     )
 
     def _style_clouds(self, group, gp) -> int:
         """Each cloud of the results gets the styles it has the attributes for: "By class", "By tree"
-        (each TreeID its own colour, grey for no tree), "By scan" (which scan each point came from)
+        (each TreeID its own colour, grey for no tree), "By scan" (which scan each point came from),
+        "By time" (when in the walk it was seen)
         and "Colour" (the camera's). Each is also written beside the cloud as a QGIS style file
         (<cloud> - by class.qml and so on: Fen 261212), so the cloud can be shown the same way in any
         project. Returns how many style files were written. Switch with the panel's buttons or the
@@ -339,6 +346,10 @@ class ResultsStep:
                 made.append(("Colour", first))
             if "PointSourceId" in have and not layer.name().startswith(self.AIR_FINAL):  # (its are flight lines)
                 made.append(("By scan", QgsPointCloudClassifiedRenderer("PointSourceId", cats(scan_rows))))
+            if "GpsTime" in have and not layer.name().startswith(self.AIR_FINAL):
+                timed = _by_time(layer)
+                if timed is not None:
+                    made.append(("By time", timed))
             if "TreeID" in have:
                 made.append(("By tree", QgsPointCloudClassifiedRenderer("TreeID", cats(tree_rows))))
                 made.append(("By class", QgsPointCloudClassifiedRenderer("Classification", cats(class_rows))))

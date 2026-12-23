@@ -18,4 +18,4 @@ Parts:
   scan/     the stages themselves, one module each
 """
 
-__version__ = "0.8.9.5"
+__version__ = "0.8.9.6"

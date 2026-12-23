@@ -45,6 +45,19 @@ from .sky import is_sky
 ZCELL = 16  # occlusion patch, full-resolution pixels
 
 
+TIMES = "seen_s.npy"  # beside cloud_local.ply: when each of its points was seen (seconds since the walk began)
+
+
+def point_times(work: Path, stage: str):
+    """When each point of a scan's cloud was seen (seconds since its walk began), for the "asmeasured" or "clean"
+    cloud, or None when it isn't known (a plain cloud, or a scan built before 0.8.9.6)."""
+    try:
+        t = np.load(work / "cloud" / TIMES)
+        return t[np.load(work / stage / "kept.npy")]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def load_poses(path):
     d = np.loadtxt(path, comments="#")
     return d[:, 0], d[:, 1:4], Rotation.from_quat(d[:, 4:8])
@@ -60,9 +73,10 @@ class PoseTrack:
         return self.slerp(tq), p
 
 
-def build_cloud(lidar, track, min_r, max_r, voxel, chunk=2_000_000, leave_out=()):
+def build_cloud(lidar, track, min_r, max_r, voxel, chunk=2_000_000, leave_out=(), with_time=False):
     """De-skewed, thinned cloud in the map frame, with each point's sensor position. leave_out:
-    stretches of time (t0, t1) whose lidar is not used (cut_drift: a doubled second pass)."""
+    stretches of time (t0, t1) whose lidar is not used (cut_drift: a doubled second pass). with_time: each
+    point's time too, last."""
     xyz, t, inten = lidar["xyz"], lidar["t"], lidar["intensity"]
     r = np.linalg.norm(xyz, axis=1)
     ok = (r >= min_r) & (r <= max_r)
@@ -79,7 +93,8 @@ def build_cloud(lidar, track, min_r, max_r, voxel, chunk=2_000_000, leave_out=()
     pts, its, sen = np.vstack(pts), np.concatenate(its), np.vstack(sen)
     key = np.floor(pts / voxel).astype(np.int64)
     _, first = np.unique(key, axis=0, return_index=True)
-    return pts[first], its[first], sen[first], int(len(keep))
+    out = (pts[first], its[first], sen[first], int(len(keep)))
+    return (*out, t[keep][first]) if with_time else out
 
 
 def estimate_normals(pts, sensor, radius=0.2, max_nn=24):
@@ -256,8 +271,8 @@ def main():
     if cut:
         print(f"leaving out {len(cut)} stretch(es) of the walk, {sum(b - a for a, b in cut) / 60:.1f} min "
               "(a doubled second pass: cut/ranges.json)", flush=True)
-    pts, inten, sensor, n_in = build_cloud(lidar, track, args.min_range, args.max_range,
-                                           args.voxel, leave_out=cut)
+    pts, inten, sensor, n_in, seen_at = build_cloud(lidar, track, args.min_range, args.max_range,
+                                                    args.voxel, leave_out=cut, with_time=True)
     normals = estimate_normals(pts, sensor)
     print(f"cloud: {n_in} points in range -> {len(pts)} after {args.voxel} m thinning, "
           f"normals done ({time.time() - t0:.0f} s); refine: {refine or 'none'}", flush=True)
@@ -310,6 +325,8 @@ def main():
     origin = np.array(geo["local_origin_utm"])
     write_ply(out / "cloud_local.ply", (utm - origin).astype(np.float32), rgb,
               (normals[colored] @ T[:3, :3].T).astype(np.float32))
+    # when each point was seen, in seconds since the walk began (Fen 261222: clouds coloured by time of walk)
+    np.save(out / TIMES, (seen_at[colored] - float(lidar["sweep_stamp"][0])).astype(np.float32))
     if geo["utm_epsg"]:  # no GNSS: no map position, so no georeferenced LAS
         write_las(out / "cloud.las", utm, rgb, I, geo["utm_epsg"], geo["out_epsg"])
     topview(utm - origin, rgb, out / "topview.png")

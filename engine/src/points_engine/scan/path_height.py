@@ -48,7 +48,7 @@ from scipy.spatial.transform import Rotation, Slerp
 from .reference import ground as reference_ground
 from .common import Stage, local_to_utm, placement
 from .georeference import load_tum
-from .path_correct import scanner_height
+from .path_correct import WIDE_M, scanner_height
 from .revisit_check import find_returns
 
 KEY_S = 1.0
@@ -195,7 +195,7 @@ def main():
               "held_out_half_improves": bool(np.isfinite(after_ho) and after_ho <= HELD_OUT_GAIN * before_ho)}
     accepted = all(checks.values())
     dz_k = -slow if slow is not None else np.zeros(len(kt))
-    pairs = find_returns(kt, pk)
+    pairs = find_returns(kt, pk, WIDE_M)  # (passes within 12 m see the same ground: they move together)
     dz_k, apart_before, apart_after = keep_returns(dz_k, pairs)
     report = {
         "accepted": accepted, "checks": checks,

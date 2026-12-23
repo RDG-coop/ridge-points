@@ -1160,3 +1160,47 @@ def test_a_project_loaded_by_an_earlier_version_starts_with_only_the_clouds_on(p
     dock.load_results()
     assert not any(n.shown for n in root.findGroup("RidgePoints: New").findLayers())
     assert root.findGroup("RidgePoints: New").findGroup("Advanced") is None  # (nothing to put in it)
+
+
+def test_the_grounds_come_in_with_bilinear_resampling(monkeypatch):
+    """Fen 261222: "for the ground DEMS, could they always come in styles such that the resampling is all set to
+    bilinear?" Zoomed in and zoomed out."""
+    _stub_qgis(monkeypatch)
+    import qgis.core as core
+
+    from ridge_points import look
+
+    class Bilinear:
+        pass
+
+    class Renderer:
+        def __init__(self, *_a):
+            pass
+
+        def setZFactor(self, _v):
+            pass
+
+        setMultiDirectional = setZFactor
+
+    core.QgsBilinearRasterResampler, core.QgsHillshadeRenderer = Bilinear, Renderer
+    got = {}
+
+    class Filter:
+        def setZoomedInResampler(self, r):
+            got["in"] = type(r)
+
+        def setZoomedOutResampler(self, r):
+            got["out"] = type(r)
+
+    class Ground:
+        def dataProvider(self):
+            return None
+
+        def setRenderer(self, r):
+            got["look"] = type(r)
+
+        def resampleFilter(self):
+            return Filter()
+
+    look._hillshade(Ground())
+    assert got == {"look": Renderer, "in": Bilinear, "out": Bilinear}

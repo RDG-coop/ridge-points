@@ -177,7 +177,7 @@ def main(argv=None) -> int:
     p.add_argument(
         "--path-correct",
         action="store_true",
-        help="bend a walk that doubles itself so its passes agree (fixes doubled ground; can thicken walls)",
+        help="level and bend a walk that doubles itself so its passes agree (kept only if its walls do too)",
     )
     p.add_argument("--products", nargs="*", default=[], choices=["mesh", "splat"], help="add-ons to make")
     p.add_argument("--product-settings", default="", help="how the add-ons are made (JSON, as the panel sends it)")

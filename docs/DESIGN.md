@@ -257,10 +257,12 @@ added together. So (`trunks.py`, `crowns3d.py`):
    as a less sure stem (0.7.6). A small stem (3 to 12 in) seen as 3 or more round slices starting
    within 8 ft of the ground, steady in size and clear of any kept trunk, is kept as a less sure tree
    (0.7.8, Fen's review round 4: 8 of 9 such stems he judged were real).
-   A trunk only narrows going up, or divides (Fen, rounds 4 to 6): a ring more than a quarter wider
-   than the narrowest ring below it (plus an inch, for noise) has taken in brush, a branch or a
-   neighbour, and doesn't count toward the trunk's width; the root flare (the first 3 ft) may be
-   wider (0.7.8).
+   While trees are being found, a ring more than a quarter wider than the narrowest ring below it (plus an inch)
+   doesn't count toward the trunk's width, the first 3 ft excepted (0.7.8).
+   Once they are, **no ring is wider than one below it** (Fen; 0.8.9.6, `taper.py`): a trunk that breaks this is
+   measured again as a whole. Circles of many widths are tried at each height, and the widths taken are those that fit
+   best together and never grow going up, each centre held to the trunk's line. Heights with no bark at that width are
+   left out. A trunk whose rings go on swelling, or that shows too little to be measured so, is less sure.
 4. A traced tree is kept when its own trunk shows 5 good round slices or more, or passed as a less sure
    stem, wherever it stands (0.7.7; until then only where the scan also saw the ground fully, which
    under thick forest it doesn't); otherwise the airborne scan's tree stands. An airborne tree

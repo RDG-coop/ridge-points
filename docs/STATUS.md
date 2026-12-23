@@ -3,7 +3,13 @@
 Where things stand, on one page. Open issues on GitHub are the backlog (labels `bug`, `watch`, `future`,
 `needs Fen`). What each version did: `docs/CHANGELOG.md`. Decisions: `docs/DECISIONS.md`.
 
-## Now (0.8.9.5, built 2026-12-22)
+## Now (0.8.9.6, built 2026-12-22)
+
+0.8.9.6: a trunk only narrows going up: trunks that broke the rule are measured again as wholes. Tried on three real sites
+(the tracing step); not yet on Fen's Mac.
+
+0.8.9.6: trunks that only narrow going up; doubled walls (the path correction levels the walk first, and is judged by
+surfaces seen twice); clouds coloured by time of walk; grounds with bilinear resampling. Not yet on Fen's Mac.
 
 0.8.9.5: a DBH layer (trunks as circles at true size), an "Advanced" group for the checking layers, and only the point
 clouds on when first loaded. Tried in QGIS off screen on Farmhouse; not yet on Fen's Mac.
@@ -28,10 +34,8 @@ machine's QGIS has none: the test used the same clouds as COPC). Released as v0.
 ## Next
 
 Still to do from the outside review: the contract as a table both suites test against (P4), once Ridge reads 6.0.
-- A height-only path correction: pull a walk's passes together in height from its returns, positions untouched
-  (fixes doubled ground without thickening walls; issue #5).
 - Trees in two parts (DECISIONS 261219): trunks with DBH and their own confidence; crowns apart, with theirs.
-- Fen's answers to trunks round 1, trees round 9 and buildings round 5; then second looks for close second trunks
+- Fen's answers to trunks round 1, the trunk slice (round 3), trees round 9 and buildings round 5; then second looks for close second trunks
   (`climb.columns`, `second_look`), which found 8 of 30 marked places but would add about 400 at Woodland unchecked.
 - The open bugs (issues #6 to #12).
 
