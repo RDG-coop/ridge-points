@@ -62,6 +62,7 @@ MERGE_CODE = ("scan/merge_scans", "scan/merge_walls")  # what decides how scans 
 SAME_MERGE = ("0.8.8",)  # versions before the code was recorded that merge exactly as this one does
 PLACE_IT = "give it transform points under Step 6 › A, Preview, then Remerge"
 DOUBLED_M = 0.3  # a walk whose passes disagree by more than this (1 ft) where it returns gets its path corrected
+SEEN_KEEP = 0.95  # a correction is kept only if at least this share of the points seen twice still agree (seen_twice)
 NOT_PLACED = "not placed"  # (in the scans' folder) each scan the merge left out, in its own local feet
 
 
@@ -393,6 +394,35 @@ class Site:
             return []
         return [float(r["offset_m"]) for r in rows if r.get("measurable") and r.get("offset_m") is not None]
 
+    def _seen_twice(self, base: Path, fixed: Path) -> tuple:
+        """Do walls and ground that the walk saw twice still come out in one place on the corrected path? ([before,
+        after], why it is worse or ""). The return check can't tell: it only compares passes where the path itself
+        comes back within 4 m (Fen 261222, Farmhouse: every return agreed to 0.3 ft and the house's walls were a
+        foot apart). Not measured is said, and never counts as a pass or a failure."""
+        got = []
+        for work in (base, fixed):
+            done = work / "seen_twice" / "DONE.json"
+            if not done.exists():
+                self._run("seen_twice", "--work", work, "--frame", base)
+            if not done.exists():
+                self._step(f"{base.name}: whether surfaces seen twice agree could not be measured.")
+                return None, ""
+            got.append(json.loads(done.read_text()))
+        n = [sum(g[k]["agree"] for k in ("walls", "ground")) for g in got]
+        if n[1] >= SEEN_KEEP * n[0]:
+            return got, ""
+        return got, (
+            f"walls and ground seen twice agreed less after it ({n[1]:,} points within 3 in of their other "
+            f"sighting, {n[0]:,} before)"
+        )
+
+    @staticmethod
+    def _seen_words(seen) -> str:
+        w = [(g.get("walls") or {}).get("apart_in_p90") for g in seen or []]
+        if len(w) != 2 or None in w:
+            return ""
+        return f"; walls it saw twice are within {w[1]:g} in of each other, 9 in 10 of their points (was {w[0]:g} in)"
+
     def _height_unit(self) -> float:
         """Metres in one of the project's height units."""
         from pyproj import CRS
@@ -437,18 +467,28 @@ class Site:
         if not before or max(before) <= DOUBLED_M:
             return
         fixed = self.out / f"{src.name}_path"
-        made = self._from_base(src, fixed, base, rule="path correction on every return (261221)")
+        made = self._from_base(
+            src,
+            fixed,
+            base,
+            rule="levelled first, returns measured afresh each round, surfaces seen twice must agree (261222)",
+        )
         self._step(
             f"{src.name}: its walk doubles itself by up to {max(before) / 0.3048:.1f} ft where it returns; bending "
             "its path so the passes agree, and building it again"
         )
         if not (fixed / "path_correct" / "DONE.json").exists():
-            every = ["--rounds", "2", "--hold-out", "0"]  # (every return in the fit: 261221)
+            every = ["--rounds", "5", "--hold-out", "0"]  # (every return in the fit: 261221)
             if self._run("path_correct", "--work", base, "--out", fixed, "--raw", src.path, *every) != 0:
                 entry["path_correct"] = {"state": "could not be run"}
                 self._step(f"{src.name}: the path correction could not be run; the scan is used as it was.")
                 return
         made()
+        seen, worse = self._seen_twice(base, fixed)
+        if worse:  # (judged on the path alone, before anything is built from it)
+            entry["path_correct"] = {"accepted": False, "seen_twice_before_after": seen}
+            self._step(f"{src.name}: the path correction was not kept: {worse}. The scan is used as it was.")
+            return
         if not self._written(fixed, base):
             args = [fixed if str(a) in (str(self.out / src.name), str(base)) else a for a in run_args] + [
                 "--keep-old"
@@ -477,13 +517,14 @@ class Site:
             "returns_ft_before": [round(v / 0.3048, 2) for v in before],
             "returns_ft_after": [round(v / 0.3048, 2) for v in after],
             "held_out_tie_m_before_after": [ho_before, ho_after],
+            "seen_twice_before_after": seen,
         }
         ft = lambda v: f"{max(v) / 0.3048:.1f} ft" if v else "?"  # noqa: E731
         if better and held_ok:
             self._corrected[src.name] = fixed
             self._step(
                 f"{src.name}: path corrected: where the walk returns, its passes now disagree by up to {ft(after)} "
-                f"(was {ft(before)})."
+                f"(was {ft(before)}){self._seen_words(seen)}."
             )
         else:
             why = (
@@ -509,7 +550,10 @@ class Site:
             return
         fixed = self.out / f"{src.name}_height"
         made = self._from_base(
-            src, fixed, self.work(src), rule="smoothing chosen on held-out seconds; returns kept together (261221)"
+            src,
+            fixed,
+            self.work(src),
+            rule="returns within 12 m kept together; surfaces seen twice must still agree (261222)",
         )
         if not (fixed / "pathheight" / "DONE.json").exists():
             self._step(f"Checking {src.name}'s height along the walk against the airborne ground")
@@ -534,6 +578,12 @@ class Site:
                 f"{src.name}: height along the walk spreads {rep.get('error_spread_ft_before')} ft "
                 f"against the airborne ground; no correction ({rep.get('note')})."
             )
+            return
+        seen, worse = self._seen_twice(base, fixed)
+        entry["height_drift"]["seen_twice_before_after"] = seen
+        if worse:
+            entry["height_drift"]["used"] = False
+            self._step(f"{src.name}: the height correction along the walk was not kept: {worse}.")
             return
         self._step(
             f"{src.name}: its height wanders {rep.get('error_spread_ft_before')} ft along the walk. "

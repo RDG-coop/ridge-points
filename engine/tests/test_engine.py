@@ -6,7 +6,9 @@ cloud, and the CRS written into LAZ files. No scan data needed.
 from __future__ import annotations
 
 import json
+import os
 import struct
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -806,7 +808,7 @@ class ReusingAMerge(unittest.TestCase):
             with mock.patch.object(Site, "_run", run), mock.patch.object(Site, "_returns", returns):
                 entry = {}
                 site._path_fix(src, entry, ["--work", base])
-            self.assertEqual(runs, ["path_correct", "run", "place_ties", "run"])
+            self.assertEqual(runs, ["path_correct", "seen_twice", "run", "place_ties", "run"])
             self.assertTrue(entry["path_correct"]["accepted"])
 
     def test_the_record_says_which_part_of_the_run_is_in_hand(self):
@@ -1029,6 +1031,146 @@ class CutAfterTheHeightCorrection(unittest.TestCase):
             self.assertEqual(calls[1][1][:2], ["--work", str(height)])  # and cut from it
 
 
+class TimeOfWalk(unittest.TestCase):
+    """Fen 261222: "can you add that colors showing the layers timing": each point keeps when it was seen."""
+
+    def test_each_point_keeps_its_time_through_thinning_and_cleaning(self):
+        from scipy.spatial.transform import Rotation
+
+        from points_engine.scan.colorize import TIMES, PoseTrack, build_cloud, point_times
+        from points_engine.scan.gis_export import times
+
+        t = np.arange(0, 100, 0.5)
+        track = PoseTrack(t, np.c_[t, 0 * t, 0 * t], Rotation.from_quat(np.tile([0, 0, 0, 1.0], (len(t), 1))))
+        lidar = {"xyz": np.tile([0, 2.0, 0], (len(t), 1)).astype("f4"), "t": t, "intensity": np.ones(len(t))}
+        P, _i, _s, _n, seen = build_cloud(lidar, track, 1.0, 30.0, 0.02, with_time=True)
+        np.testing.assert_allclose(P[:, 0], seen, atol=1e-6)  # (walked 1 m a second)
+        with tempfile.TemporaryDirectory() as tmp:
+            w = Path(tmp)
+            for d in ("cloud", "clean"):
+                (w / d).mkdir()
+            self.assertFalse(times(w, "clean", 3).any())  # not known: 0, never a made-up time
+            np.save(w / "cloud" / TIMES, seen)
+            np.save(w / "clean" / "kept.npy", np.array([5, 7, 9]))
+            np.testing.assert_allclose(point_times(w, "clean"), seen[[5, 7, 9]])
+            self.assertFalse(times(w, "clean", 4).any())  # another cloud's times aren't used
+
+
+class SurfacesSeenTwice(unittest.TestCase):
+    """Fen 261222, Farmhouse: every return agreed to 0.3 ft and the house's walls were a foot apart. The return check
+    only compares passes where the path itself comes back within 4 m; this one compares the walls themselves."""
+
+    @staticmethod
+    def _room(shift=0.0, up=0.0):
+        r = np.random.default_rng(1)
+        n = 40_000
+        wall = np.c_[r.uniform(0, 12, n), r.normal(0, 0.005, n) + shift, r.uniform(0, 3, n)]
+        ground = np.c_[r.uniform(0, 12, n), r.uniform(-6, 0, n), r.normal(0, 0.005, n) + up]
+        return np.vstack([wall, ground])
+
+    def test_a_wall_a_foot_apart_is_measured_as_a_foot_apart(self):
+        from points_engine.scan.seen_twice import measure
+
+        blank = [None] * 5
+        same = measure([self._room(), *blank, self._room()])
+        apart = measure([self._room(), *blank, self._room(shift=0.305)])
+        self.assertLess(same["walls"]["apart_in_p90"], 1.0)
+        self.assertAlmostEqual(apart["walls"]["apart_in_median"], 12.0, delta=0.7)
+        self.assertLess(apart["ground"]["apart_in_p90"], 1.0)  # (only the wall moved)
+        self.assertLess(apart["walls"]["agree"], 0.05 * same["walls"]["agree"])
+
+    def test_a_wall_too_far_apart_to_match_counts_as_not_agreeing(self):
+        from points_engine.scan.seen_twice import measure
+
+        far = measure([self._room(), *[None] * 5, self._room(shift=2.0)])
+        self.assertEqual(far["walls"]["agree"], 0)
+
+    def _judge(self, before, after):
+        from points_engine.site import Site
+
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Site(Path(tmp), [], 6589, say=lambda *_a: None)
+            works = []
+            for name, n in (("a", before), ("b", after)):
+                d = Path(tmp) / name / "seen_twice"
+                d.mkdir(parents=True)
+                (d / "DONE.json").write_text(json.dumps({"walls": {"agree": n}, "ground": {"agree": 0}}))
+                works.append(d.parent)
+            return site._seen_twice(*works)[1]
+
+    def test_a_correction_that_doubles_the_walls_is_refused(self):
+        self.assertIn("agreed less", self._judge(66_576, 31_025))  # Farmhouse with 0.8.9.4's correction
+        self.assertEqual(self._judge(66_576, 82_289), "")  # and with this one
+
+
+class PathCorrectionLevelsFirst(unittest.TestCase):
+    """Fen 261222, Farmhouse: the walk tipped by 7 degrees partway, which put its second pass 6 ft lower. The
+    passes were matched before the tilt was taken out, and the poor matches kept: the walls came out doubled."""
+
+    def test_a_walk_that_tips_partway_comes_out_in_one_piece(self):
+        import subprocess
+
+        from scipy.spatial.transform import Rotation
+
+        rng = np.random.default_rng(3)
+        with tempfile.TemporaryDirectory() as tmp:
+            w = Path(tmp) / "w"
+            for d in ("trajectory", "georeference", "ingest", "revisits"):
+                (w / d).mkdir(parents=True)
+            T = np.arange(0, 240.0, 0.1)  # twice round a 12 x 8 m house, 5 m off its walls
+            a = 2 * np.pi * T / 120
+            true = np.c_[11 * np.cos(a), 9 * np.sin(a), np.full(len(T), 1.6)]
+            head = Rotation.from_euler("z", (a + np.pi / 2)[:, None])
+            # what the walls and ground give a scanner standing at each moment
+            house, n = [], 12_000
+            for s in (-1, 1):
+                house += [np.c_[rng.uniform(-6, 6, n), np.full(n, 4.0 * s), rng.uniform(0, 4, n)]]
+                house += [np.c_[np.full(n, 6.0 * s), rng.uniform(-4, 4, n), rng.uniform(0, 4, n)]]
+            g = rng.uniform(-20, 20, (80_000, 2))
+            g = g[(np.abs(g[:, 0]) > 6) | (np.abs(g[:, 1]) > 4)]
+            world = np.vstack([*house, np.c_[g, np.zeros(len(g))]])
+            out = np.r_[np.repeat([[0, -1, 0], [-1, 0, 0], [0, 1, 0], [1, 0, 0]], n, 0), np.tile([0, 0, 1], (len(g), 1))]
+            xyz, ts, start = [], [], []
+            for k in range(len(T)):
+                v = true[k] - world
+                see = np.flatnonzero(((v * out).sum(1) > 0.3) & ((v**2).sum(1) < 15**2))
+                pick = rng.choice(see, 400)
+                start.append(400 * k)
+                xyz.append(head[k].inv().apply(world[pick] - true[k] + rng.normal(0, 0.005, (400, 3))))
+                ts.append(np.full(400, T[k]))
+            xyz = np.vstack(xyz).astype("f4")
+            np.savez(w / "ingest" / "lidar.npz", xyz=xyz, t=np.concatenate(ts), sweep_start=start, sweep_stamp=T,
+                     intensity=np.ones(len(xyz), "u1"))
+            up = head.inv().apply(np.tile([0, 0, 9.81], (len(T), 1)))
+            np.savetxt(w / "ingest" / "imu.csv", np.c_[T, np.zeros((len(T), 3)), up], delimiter=",", header="t")
+            # the path as odometry gave it: from 100 s it leans 4 degrees more, over 15 s
+            lean = Rotation.from_euler("x", np.radians(4) * np.clip((T - 100) / 15, 0, 1)[:, None])
+            step = np.vstack([np.zeros(3), np.diff(true, axis=0)])
+            walked = true[0] + np.cumsum(lean.apply(step), axis=0)
+            np.savetxt(w / "trajectory" / "poses.tum", np.c_[T, walked, (lean * head).as_quat()])
+            (w / "trajectory" / "DONE.json").write_text("{}")
+            (w / "georeference" / "transform.json").write_text(
+                json.dumps({"T_utm_map": np.eye(4).tolist(), "local_origin_utm": [0, 0, 0], "utm_epsg": None})
+            )
+            poor = np.tile(np.eye(4), (3, 1, 1))  # matched while the passes were apart: a foot out, sideways
+            poor[:, 0, 3], poor[:, 1, 3] = 0.3, -0.3
+            np.savez(w / "revisits" / "ties.npz", t_first=[5.0, 40.0, 75.0], t_second=[125.0, 160.0, 195.0], move=poor)
+            env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
+
+            def tool(name, *args):
+                p = subprocess.run([sys.executable, "-m", f"points_engine.scan.{name}", *map(str, args)], env=env,
+                                   capture_output=True, text=True)
+                self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+
+            fixed = Path(tmp) / "fixed"
+            tool("path_correct", "--work", w, "--out", fixed, "--hold-out", 0)
+            tool("seen_twice", "--work", fixed, "--frame", w)
+            after = json.loads((fixed / "seen_twice" / "DONE.json").read_text())
+            # (0.8.9.5's correction, which kept the poor matches: walls 1.2 in apart, ground 1.4)
+            self.assertLess(after["walls"]["apart_in_p90"], 0.5, after)
+            self.assertLess(after["ground"]["apart_in_p90"], 1.0, after)
+
+
 class PathCorrectionFallback(unittest.TestCase):
     """Fen 261216: Farmhouse's main walk doubled its ground by 2 ft; the path correction (D39) runs for a walk that
     doubles itself, and is kept only if its returns then agree better and the held-out ones don't get worse."""
@@ -1068,6 +1210,11 @@ class PathCorrectionFallback(unittest.TestCase):
             if stage == "run":
                 (out / "export").mkdir(parents=True, exist_ok=True)
                 (out / "export" / "DONE.json").write_text("{}")
+            if stage == "seen_twice":
+                (out / "seen_twice").mkdir(parents=True, exist_ok=True)
+                (out / "seen_twice" / "DONE.json").write_text(
+                    json.dumps({k: {"agree": 1000, "apart_in_p90": 2.0} for k in ("walls", "ground")})
+                )
             if stage == "revisit_check":
                 (out / "revisits").mkdir(exist_ok=True)
                 (out / "revisits" / "DONE.json").write_text("{}")
@@ -1086,7 +1233,7 @@ class PathCorrectionFallback(unittest.TestCase):
             site, src, calls = self._site(tmp, before=[0.7, 0.55, 0.4], after=[0.05, 0.08, 0.04])
             entry = {}
             site._path_fix(src, entry, ["--raw", str(src.path), "--work", str(Path(tmp) / "Farmhouse")])
-            self.assertEqual(calls[:2], ["path_correct", "run"])
+            self.assertEqual(calls[:4], ["path_correct", "seen_twice", "seen_twice", "run"])
             self.assertTrue(entry["path_correct"]["accepted"])
             self.assertEqual(site.work(src), Path(tmp) / "Farmhouse_path")
 

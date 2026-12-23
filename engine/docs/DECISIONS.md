@@ -437,6 +437,30 @@ walls only; (3) the held-out threshold was first 10 % and the barn missed it by 
 above was measured with rule (1) one step looser than the final one; the final rule gives almost the
 same surface (-0.57 to +0.89 ft).
 
+### D42. The path is levelled before its returns are matched, and corrections are judged by surfaces seen twice (2026-12-22)
+**Decided (Fen's 0.8.9.4 run on Farmhouse: "I'm getting the double wall again").** The Mac's numbers were this
+machine's (returns 6.1 to 0.3 ft); the claim in D41 that the walls came out single was wrong. `revisit_check` compares
+passes only where the path returns within 4 m, so nothing measured the walls between. `seen_twice` does: walls and level
+ground of each 10 s of the walk against every other 10 s, along their normals. "Agree" is points within 3 in of their
+other sighting (a count: a wall more than 0.7 m apart finds nothing, and would drop out of an average).
+
+| Points that agree, walls + ground | As recorded | D41 | This |
+|---|---|---|---|
+| Farmhouse, main walk (after the height step) | 93,336 | 44,309 | 114,172 |
+| Farmhouse, second walk | 43,066 | 33,483 | 48,253 |
+| Woodland house, new | 39,255 | 81,561 | 85,759 |
+| Woodland house, old | 3,494 | 17,593 | 20,482 |
+
+What was wrong: ties measured on the uncorrected path (Farmhouse tipped 7 deg between 225 and 250 s, 1.8 m of height at
+the returns) were kept through every round; 379 GPS fixes at 1.5 m each, whose errors drift together, outweighed the
+odometry; `path_height.keep_returns` held only passes within 4 m together. Now: ties are measured afresh each round on
+the levelled path, within 4 m and, once those agree to 0.5 m, 12 m; up to 5 rounds, stopping at 3 cm; GPS weighted as one
+reading a minute; the height step holds passes within 12 m. Either correction is refused, before anything is built from
+it, if under 95 % of the points that agreed still do. The Woodland house walks never settle (up to 10 m of drift) and
+stay doubled in places: better than before, not good.
+**Would change it:** a walk whose gravity is poor (D40 of 12-11 found the accelerometer no reference for the barn): the
+check above refuses such a correction.
+
 ### D41. Path correction fits every return; the height correction keeps returns together (2026-12-21)
 **Decided (Fen: "find the best path, and build without checking in").** Fen's 0.8.9.1 run on Farmhouse's main walk
 left one wall doubled about 1 ft, inside the one scan. Scored with the return check on the corrected path alone (16 s

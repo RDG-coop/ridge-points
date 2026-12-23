@@ -398,10 +398,9 @@ FIELDS = {
             "path_correct",
             "Correct the walk's path where it doubles itself",
             "bool",
-            "Where a walk comes back to a place at a different height, bend its path so the two passes agree "
-            "(kept only if no return is left doubled by more than 1 ft). It fixes doubled ground, but it can move "
-            "the walk sideways a little between the places it checks, so walls can come out thicker (Farmhouse: "
-            "5.8 to 8.8 in). On by default: it does nothing to a walk that agrees with itself",
+            "Where a walk comes back to a place more than 1 ft off, level its path by the scanner's gravity sensor "
+            "and bend it so the two passes agree. It is kept only if the walls and ground it saw twice then agree "
+            "at least as well as before. On by default: it does nothing to a walk that agrees with itself",
         ),
         Field(
             "shear_spacing",

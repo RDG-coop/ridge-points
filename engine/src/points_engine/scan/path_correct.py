@@ -13,15 +13,16 @@ How (a pose graph, 4 degrees of freedom per keyframe: position and heading):
      +-TILT_WINDOW_S (walls stay vertical by construction; the solve never changes tilt);
   3. odometry: the path's own body-frame step between neighbouring keyframes, re-expressed with
      the corrected tilt, so a tilt error no longer drives height drift;
-  4. returns: where the walk comes back, the measured move between the two passes (revisit_check
-     fits, body-frame); a share is held out to judge the result honestly;
+  4. returns: where the walk comes back, the measured move between the two passes, matched on the
+     path as levelled in 2 (Farmhouse, 261222: matched before it, 6 ft apart, they were poor and
+     doubled the walls); a share can be held out;
   5. GNSS (when present): the used fixes (georeference's selection), loose (1.5 m horizontal,
-     4 m vertical);
+     4 m vertical, and those within a minute counted together as one);
   6. DEM (optional): the ground under each keyframe from the DEM plus the scanner's height above
      its own ground (from the lidar around it): keeps the height on the bare earth;
   7. solved with robust least squares (scipy, soft-L1), or GTSAM (--solver gtsam) to compare;
-  8. ROUNDS: on the corrected path, look for returns again (wider: drift no longer hides them),
-     fit them, solve again.
+  8. ROUNDS: on the corrected path, look for returns again (within WIDE_M: a wall is seen from both),
+     measure every one afresh, solve again, until they agree.
 The corrected path is written as <out>/trajectory/poses.tum in a new work folder that links the
 source's ingest and masks, so the rest of the pipeline (georeference onward) runs on it unchanged.
 
@@ -41,13 +42,11 @@ from pathlib import Path
 
 import numpy as np
 from scipy.optimize import least_squares
-from scipy.sparse import lil_matrix
-from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation, Slerp
 
 from .colorize import PoseTrack
 from .georeference import load_tum
-from .revisit_check import find_returns, fit as fit_pair, sub_cloud, FIT_MIN
+from .revisit_check import find_returns, fit as fit_pair, sub_cloud, FIT_MIN, RETURN_M
 
 KEY_S = 1.0
 TILT_WINDOW_S = 10.0
@@ -60,6 +59,11 @@ SIG_GPS_H = 1.5
 SIG_GPS_V = 4.0
 SIG_DEM = 0.3
 MAX_NFEV = 1000
+GPS_TOGETHER_S = 60.0     # GPS errors drift slowly: readings this close together are wrong the same way, so they count
+#                           as one (Farmhouse, 261222: 379 readings, each 1.5 to 4.6 m off, bent the path and doubled walls)
+WIDE_M = 12.0             # after the first solve, passes this close are compared too (a wall is seen from both)
+NEAR_M = 0.5              # the close returns, before a solve, agree this well: passes further apart can be compared
+SETTLED_M = 0.03          # stop when the passes, measured again, are this close at the 90th percentile
 HOLD_OUT_EVERY = 4        # every 4th tie is kept out of the solve, to check the result
 
 
@@ -348,7 +352,7 @@ def main():
     ap.add_argument("--out", type=Path, required=True, help="new work folder to create")
     ap.add_argument("--raw", type=Path, help="scan folder (gga.txt: geoid separation, DEM)")
     ap.add_argument("--dem", type=Path, help="bare-earth DEM GeoTIFF (optional)")
-    ap.add_argument("--rounds", type=int, default=2)
+    ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--hold-out", type=int, default=HOLD_OUT_EVERY,
                     help="keep every Nth return out of the fit, to check it on (0: use every return)")
     ap.add_argument("--solver", choices=["scipy", "gtsam"], default="scipy")
@@ -397,17 +401,6 @@ def main():
         st = SIG_ODO_T + ODO_T_FRAC * np.linalg.norm(dt)
         g.odo.append((k, k + 1, dt, dyaw, st, SIG_ODO_YAW))
 
-    def tie_edges(t1, t2, M):
-        """Edge from a revisit fit M (moves the second pass onto the first, in frame F)."""
-        i = int(np.argmin(np.abs(kt - t1)))   # nearest keyframes; the composition below is
-        j = int(np.argmin(np.abs(kt - t2)))   # exact for any keyframe (odometry in between)
-        Z = np.linalg.inv(Xk[i]) @ M @ Xk[j]         # body-frame relative pose, as measured
-        dt = Rtilt[i] @ Z[:3, 3]
-        Rj = Rk[i] @ Z[:3, :3]                        # orientation of j implied by the tie
-        Rj_c = fix[j] @ Rj
-        dyaw = (yaw_of(Rj_c) - yaw0[i] + np.pi) % (2 * np.pi) - np.pi
-        return i, j, dt, dyaw
-
     ties_all = [(a, b, M) for a, b, M in zip(tie_src["t_first"], tie_src["t_second"],
                                               tie_src["move"])]
 
@@ -433,6 +426,9 @@ def main():
             k = int(np.argmin(np.abs(kt - tq)))
             if abs(kt[k] - tq) <= 0.55:
                 g.gps.append((k, o, np.array([SIG_GPS_H, SIG_GPS_H, SIG_GPS_V])))
+        if len(gt):  # readings close in time are wrong the same way: together they weigh as one
+            loose = np.sqrt(max(1.0, len(gt) / max((gt[-1] - gt[0]) / GPS_TOGETHER_S, 1.0)))
+            g.gps = [(k, o, s_ * loose) for k, o, s_ in g.gps]
         gps_info = {"fixes": len(g.gps)}
 
     # DEM
@@ -492,16 +488,11 @@ def main():
 
     # the original path (before anything), judged the same way, on the same keyframes
     x_orig = np.c_[pk, yaw_of(Rk)].ravel()
-    used_ties = []
-    held_ties = []
     every = max(int(args.hold_out), 0)
 
     def held(n):
         return every > 0 and n % every == every - 1
 
-    for n, (a, b, M) in enumerate(ties_all):
-        e = tie_edges(a, b, M)
-        (held_ties if held(n) else used_ties).append(e)
     report = {"keyframes": len(kt), "solver": args.solver, "gnss": gps_info,
               "dem": str(args.dem) if args.dem else None,
               "tilt_fix_deg": {"median": round(float(np.median(tilt_deg)), 2),
@@ -522,65 +513,58 @@ def main():
                 "p90": round(float(np.percentile(mv, 90)), 3), "max": round(float(max(mv)), 3)}
     print("before:", json.dumps(report["before"]), flush=True)
 
-    xcur = x0.ravel()
-    T_round = None
-    for rnd in range(args.rounds):
-        g.ties = [(i, j, dt, dy, SIG_TIE_T, SIG_TIE_YAW) for i, j, dt, dy in used_ties]
-        add_dem(xcur.reshape(-1, 4))
-        t1 = time.time()
-        if args.solver == "gtsam":
-            xnew, info = solve_gtsam(g, xcur)
-        else:
-            xnew, info = solve_scipy(g, xcur)
-        # DEM ground under the new positions, once more
-        add_dem(xnew.reshape(-1, 4))
-        xcur = xnew
-        state = {"round": rnd + 1, "ties_used": len(used_ties), "ties_held_out": len(held_ties),
-                 "solve_s": round(time.time() - t1, 1), "solver_info": info,
-                 "used": eval_state(xcur, used_ties), "held_out": eval_state(xcur, held_ties)}
-        print(json.dumps(state), flush=True)
-        report["rounds"].append(state)
-        if rnd == args.rounds - 1:
-            break
-        # find returns again on the corrected path: drift no longer hides them
-        Xc = xcur.reshape(-1, 4)
-        Xnew_k = keyframe_poses(Xc, Rtilt)
-        track = PoseTrack(*full_rate(t_pose, X, kt, Xk, Xnew_k)[:3])
-        pf = track.at(t_pose)[1]
-        pairs = find_returns(t_pose, pf)
-        have = {(round(float(a), 1), round(float(b), 1)) for a, b, _M in ties_all}
-        new = 0
-        I4 = np.eye(4)
-        for i, j in pairs:
-            key = (round(float(t_pose[i]), 1), round(float(t_pose[j]), 1))
-            if key in have:
-                continue
-            A = sub_cloud(lidar, starts, stamps, track, t_pose[i], I4, np.zeros(3))
-            B = sub_cloud(lidar, starts, stamps, track, t_pose[j], I4, np.zeros(3))
+    def measured_ties(xnow, within):
+        """Every pair of passes within `within` metres of each other, matched on the path as it now is (levelled by
+        gravity first), as (time, time, edge). Measured afresh each round: a match made while the passes were 6 ft
+        apart is a poor one, and keeping it pushed Farmhouse's walls apart (261222)."""
+        Xn = keyframe_poses(xnow.reshape(-1, 4), Rtilt)
+        track = PoseTrack(*full_rate(t_pose, X, kt, Xk, Xn)[:3])
+        found, clouds, I4 = [], {}, np.eye(4)
+
+        def around(k):
+            if k not in clouds:
+                clouds[k] = sub_cloud(lidar, starts, stamps, track, kt[k], I4, np.zeros(3))
+            return clouds[k]
+
+        for i, j in find_returns(kt, Xn[:, :3, 3], within):
+            A, B = around(i), around(j)
             if A is None or B is None or len(A) < 2000 or len(B) < 2000:
                 continue
             M, share, _med = fit_pair(A, B)
             if share < FIT_MIN:
                 continue
-            # M was measured on the corrected path: turn it into a tie on the ORIGINAL path's
-            # body frames (the graph's measurements are relative to Xk)
-            Ri, pi_ = track.at(np.array([t_pose[i]]))
-            Rj, pj_ = track.at(np.array([t_pose[j]]))
-            Ci = np.eye(4); Ci[:3, :3] = Ri.as_matrix()[0]; Ci[:3, 3] = pi_[0]
-            Cj = np.eye(4); Cj[:3, :3] = Rj.as_matrix()[0]; Cj[:3, 3] = pj_[0]
-            Zc = np.linalg.inv(Ci) @ M @ Cj           # body-relative, measured
-            # express as an M on the original path, so tie_edges can reuse its code
-            Oi = orig_pose(t_pose, X, t_pose[i])
-            Oj = orig_pose(t_pose, X, t_pose[j])
-            M_orig = Oi @ Zc @ np.linalg.inv(Oj)
-            # snap to keyframes: add the tie moments as nearest keyframes
-            ties_all.append((t_pose[i], t_pose[j], M_orig))
-            e = tie_edges(t_pose[i], t_pose[j], M_orig)
-            (held_ties if held(len(ties_all) - 1) else used_ties).append(e)
-            new += 1
-        print(f"round {rnd + 1}: {len(pairs)} returns on the corrected path, {new} new ties",
-              flush=True)
-        report["rounds"][-1]["new_ties_found_after"] = new
+            Pj = M @ Xn[j]
+            yi = yaw_of(Xn[i, :3, :3])
+            dt = rz(yi).T @ (Pj[:3, 3] - Xn[i, :3, 3])
+            dyaw = (yaw_of(Pj[:3, :3]) - yi + np.pi) % (2 * np.pi) - np.pi
+            found.append((i, j, dt, float(dyaw), M))
+        return found
+
+    xcur, within = x0.ravel(), RETURN_M
+    for rnd in range(args.rounds):
+        found = measured_ties(xcur, within)
+        used_ties = [e[:4] for n, e in enumerate(found) if not held(n)]
+        now = eval_state(xcur, used_ties).get("tie_mismatch_m") or {}
+        if within == WIDE_M and rnd >= 2 and now and now["p90"] <= SETTLED_M:
+            report["settled_after_rounds"] = rnd
+            break
+        held_ties = [e[:4] for n, e in enumerate(found) if held(n)]
+        g.ties = [(i, j, dt, dy, SIG_TIE_T, SIG_TIE_YAW) for i, j, dt, dy in used_ties]
+        add_dem(xcur.reshape(-1, 4))
+        t1 = time.time()
+        xnew, info = (solve_gtsam if args.solver == "gtsam" else solve_scipy)(g, xcur)
+        add_dem(xnew.reshape(-1, 4))  # DEM ground under the new positions, once more
+        state = {"round": rnd + 1, "ties_used": len(used_ties), "ties_held_out": len(held_ties),
+                 "solve_s": round(time.time() - t1, 1), "solver_info": info,
+                 "apart_before_solve": eval_state(xcur, used_ties),
+                 "used": eval_state(xnew, used_ties), "held_out": eval_state(xnew, held_ties)}
+        xcur = xnew
+        print(json.dumps(state), flush=True)
+        state["within_m"] = within
+        report["rounds"].append(state)
+        # look wider only once the close returns agree: until then a wide match can be another room's wall
+        if now and now["p90"] <= NEAR_M:
+            within = WIDE_M
 
     # write the corrected path (local frame of the source, so georeference reads it as usual)
     Xc = xcur.reshape(-1, 4)
@@ -595,9 +579,9 @@ def main():
     src_done = json.loads((src / "trajectory" / "DONE.json").read_text())
     src_done["path_correct"] = {"source": str(src), "solver": args.solver}
     (out / "trajectory" / "DONE.json").write_text(json.dumps(src_done, indent=1))
-    np.savez(pc / "ties.npz", t_first=np.array([a for a, _b, _m in ties_all]),
-             t_second=np.array([b for _a, b, _m in ties_all]),
-             move=np.array([m for _a, _b, m in ties_all]).reshape(-1, 4, 4))
+    np.savez(pc / "ties.npz", t_first=np.array([kt[e[0]] for e in found]),
+             t_second=np.array([kt[e[1]] for e in found]),
+             move=np.array([e[4] for e in found]).reshape(-1, 4, 4))
     np.savetxt(pc / "keyframes.csv", np.c_[kt, Xc, x_orig.reshape(-1, 4), tilt_deg,
                                            h_scan if h_scan is not None else np.full(len(kt), np.nan)],
                delimiter=",", fmt="%.4f",

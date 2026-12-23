@@ -73,7 +73,10 @@ class PostStep:
         )
         lay.addWidget(QLabel("<b>Colour the clouds</b>"))  # (Fen 261213: in Post processing)
         row = QHBoxLayout()
-        for style, tip in self.STYLES:
+        for i, (style, tip) in enumerate(self.STYLES):
+            if i == 3:  # (two rows: five side by side don't fit a narrow panel)
+                lay.addLayout(row)
+                row = QHBoxLayout()
             row.addWidget(panel_qt.small_button(style, lambda _=False, st=style: self.colour_clouds(st), tip))
         lay.addLayout(row)
         lay.addWidget(QLabel("<b>Trees</b>: tick Trees, DBH or Crowns in the Layers panel, and select on the map"))

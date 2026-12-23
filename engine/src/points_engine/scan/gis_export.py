@@ -32,12 +32,13 @@ import numpy as np
 from pyproj import CRS, Transformer
 
 from . import gis_paths
-from .colorize import read_ply
+from .colorize import point_times, read_ply
 
 FT = 1 / 0.3048
 
 
-def las_write(path, xyz, rgb, source=None, crs=None):
+def las_write(path, xyz, rgb, source=None, crs=None, seen=None):
+    """seen: when each point was seen, in seconds since its scan's walk began, written as its GpsTime."""
     import laspy
     hdr = laspy.LasHeader(point_format=7, version="1.4")  # WKT CRS (see colorize.write_las)
     hdr.offsets = np.floor(xyz.min(0))
@@ -49,6 +50,8 @@ def las_write(path, xyz, rgb, source=None, crs=None):
     las.red, las.green, las.blue = (rgb.astype(np.uint16) * 257).T
     if source is not None:
         las.point_source_id = source.astype(np.uint16)
+    if seen is not None:
+        las.gps_time = seen.astype(np.float64)
     las.write(path)
 
 
@@ -119,6 +122,12 @@ def write_alone(work: Path, dst: Path):
     print(f"{dst.name}: {len(S):,} points (own local feet, no CRS)", flush=True)
 
 
+def times(work: Path, stage: str, n: int):
+    """point_times, or zeros where it isn't known or doesn't match the cloud (never a made-up time)."""
+    t = point_times(work, stage)
+    return t if t is not None and len(t) == n else np.zeros(n)
+
+
 def main():
     ap = argparse.ArgumentParser(description="GIS files for a merged site")
     ap.add_argument("--alone", type=Path, help="only this work folder's cleaned scan, in its own local "
@@ -154,6 +163,7 @@ def main():
     from scipy.spatial import cKDTree
     source = np.zeros(len(P), np.uint16)
     best = np.full(len(P), np.inf)
+    seen, no_times = np.zeros(len(P)), []
     as_measured, missing = [], []
     for i, n in enumerate(order, start=1):
         s = read_ply(works[n] / "clean" / "cloud_clean_local.ply")
@@ -165,15 +175,18 @@ def main():
             q = read_ply(am)
             A = np.c_[q["x"], q["y"], q["z"]].astype(np.float64) @ T[:3, :3].T + T[:3, 3]
             as_measured.append((frame.out(A), np.c_[q["red"], q["green"], q["blue"]],
-                                np.full(len(A), i)))
+                                np.full(len(A), i), times(works[n], "asmeasured", len(A))))
         else:
             missing.append(n)
-        d, _ = cKDTree(S).query(P, distance_upper_bound=0.002, workers=-1)
+        when = times(works[n], "clean", len(S))
+        if not when.any():
+            no_times.append(n)
+        d, near = cKDTree(S).query(P, distance_upper_bound=0.002, workers=-1)
         take = d < best
-        source[take], best[take] = i, d[take]
+        source[take], best[take], seen[take] = i, d[take], when[near[take]]
         name = f"scan_{i}_{n}.laz"
         las_write(out / name, frame.out(S), np.c_[s["red"], s["green"], s["blue"]],
-                  np.full(len(S), i), frame.crs)
+                  np.full(len(S), i), frame.crs, when)
         legend[i] = {"scan": n, "file": name, "points": int(len(S))}
         tp, path = gis_paths.scan_path_local(works[n])
         path = path @ T[:3, :3].T + T[:3, 3]
@@ -184,13 +197,17 @@ def main():
     for n in rep["merge"]["not_placed"]:  # its own local feet, not on the map
         if n in works:
             write_alone(works[n], out / f"unplaced_{n}_local_ft.laz")
-    las_write(out / "merged.laz", frame.out(P), rgb, source, frame.crs)
+    las_write(out / "merged.laz", frame.out(P), rgb, source, frame.crs, seen)
+    if no_times:
+        print(f"when each point was seen isn't known for {', '.join(no_times)} (a plain cloud, or built before "
+              "0.8.9.6): its points have time 0", flush=True)
     am_note = ("merged_asmeasured.laz: not written (no as-measured cloud for "
                f"{', '.join(missing)}: run the asmeasured stage on each scan first).")
     if as_measured and not missing:
         las_write(out / "merged_asmeasured.laz", np.vstack([a[0] for a in as_measured]),
                   np.vstack([a[1] for a in as_measured]),
-                  np.concatenate([a[2] for a in as_measured]), frame.crs)
+                  np.concatenate([a[2] for a in as_measured]), frame.crs,
+                  np.concatenate([a[3] for a in as_measured]))
         n_am = sum(len(a[0]) for a in as_measured)
         am_note = (f"merged_asmeasured.laz: every placed scan as measured ({n_am:,} points; stray "
                    "points removed, nothing smoothed, thinned or moved), point_source_id = scan "

@@ -133,3 +133,19 @@ def test_a_combined_system_with_a_code_of_its_own_gives_the_maps_code():
         srs = osr.SpatialReference()
         srs.SetFromUserInput(system)
         assert srs.IsCompound() and crs_units(srs.ExportToWkt()).epsg == code
+
+
+def test_a_copc_files_times_are_read_from_its_info_record(tmp_path):
+    """Fen 261222: the clouds coloured by time of walk; the first and last time come from its header."""
+    import struct
+
+    from points_core.lasheader import copc_times
+
+    info = struct.pack("<3d2d2Q2d", 1, 2, 3, 50, 0.5, 1000, 320, 0.25, 386.5)
+    head = (b"LASF" + bytes(373) + b"copc" + bytes(48)) + info + bytes(200)
+    f = tmp_path / "walk.copc.laz"
+    f.write_bytes(head)
+    assert copc_times(f) == (0.25, 386.5)
+    f.write_bytes(b"LASF" + bytes(700))  # a plain file
+    assert copc_times(f) is None
+    assert copc_times(tmp_path / "gone.laz") is None

@@ -4,6 +4,31 @@ What each version did, newest first. Moved out of `docs/STATUS.md` on 2026-12-16
 "Now (x)" headings becoming plain versions). The engine's decisions are in `engine/docs/DECISIONS.md`.
 
 
+## 0.8.9.6 (2026-12-22)
+
+- **A trunk only narrows going up, with no exceptions** (Fen: "13 in then up to 18 then back to 15 ... that breaks a
+  rule"). A trunk with a round slice wider than one below it is now measured again as a whole: the widths that fit all
+  its slices best together and never grow going up. The old rule let a quarter through and only left the bad slices out
+  of the DBH. Slices showing no bark at the trunk's width are left out.
+- **Red flags**: a trunk whose slices keep swelling (often a ring round several stems), or that shows too little bark to
+  measure as a whole, counts as less sure (`trunk_sure` 0), and the report says how many.
+- **The grounds load with bilinear resampling**, zoomed in and out (Fen), saved in their style files.
+- **Doubled walls** (Fen, Farmhouse in 0.8.9.4: "I'm getting the double wall again"). 0.8.9.2's fix made every place the
+  walk returns to agree, and doubled the walls between them by about a foot: the check only compared passes where the
+  path itself comes back within 13 ft. Three causes: the passes were matched before the walk's tilt was taken out (it
+  tipped by 7 degrees partway, which was the 6 ft of height), and those poor matches were kept; GPS readings a few feet
+  off were counted one by one, hundreds of them, and bent the path; and the height correction after it kept only the
+  closest returns together. Now the path is levelled first, passes up to 40 ft apart are matched, afresh each round, and
+  GPS within a minute counts as one reading. Farmhouse's main walk, the same wall seen twice, 9 in 10 points within:
+  **12.4 in in 0.8.9.4, 5.7 in with no correction, 4.0 in now**; the ground 15.6, 7.2 and 4.2 in.
+  A wall seen while the walk was tipping can still be up to a foot thick, and walks that drift by tens of feet stay
+  doubled in places. Sites built before make these corrections again on their next run.
+- **A new check, surfaces seen twice**: a path or height correction is kept only if the walls and ground the walk saw
+  twice then agree at least as well. The run's report says how well.
+- **Colour the clouds by time** (Fen): red where the walk began, through green and blue, to magenta at its end; a button
+  under Post Processing and a style file beside each ground scan. Needs the scans built by this version.
+- Which trees are found has not changed; their DBH and trunk widths have. A site run before needs *Run again*.
+
 ## 0.8.9.5 (2026-12-22)
 
 - **A new layer, DBH** (Fen): each tree's trunk as a round circle at its true size, with the same information as its

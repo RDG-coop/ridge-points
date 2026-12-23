@@ -156,7 +156,7 @@ when the source's folder can't be written). `run_info.sources` and the report gi
 | `forks` | integer | *(v5)* traced: stems starting higher up, at a trunk; NULL for canopy |
 | `dbh_estimated` | integer 0/1 | *(v5)* traced: 1 when the DBH was read from the rings above and below `dbh_height` (vines or branches hid the trunk there) |
 | `crown_from` | text | *(0.8.7.6)* `points`: the crown its points show; `trunk size`: closed canopy shared out round the trunks by DBH, an estimate |
-| `trunk_sure` | integer 0/1 | *(v5)* traced: 0 for a short or partly hidden stem (kept as its own tree so a neighbour's crown can't take it); NULL for canopy |
+| `trunk_sure` | integer 0/1 | *(v5)* traced: 0 for a short or partly hidden stem, or *(0.8.9.6)* one whose measured widths swell going up as no trunk's do (kept as its own tree so a neighbour's crown can't take it); NULL for canopy |
 
 A traced tree's `confidence` *(v5)* is the scan's coverage at the trunk × how cleanly it traced (good
 rings, out of 8); its `height` and widths are from its own points; `crown_base` is NULL for now. Several

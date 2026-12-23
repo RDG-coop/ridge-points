@@ -70,7 +70,8 @@ def climb(rings, near, units, top_ft: float = 120.0) -> list:
             x, y = have[-1][1], have[-1][2]
         gap = (lvl - have[-1][0]) / fz
         want = max(0.1 * f, r_low * max(0.25, 1 - share * (lvl - base) / fz))
-        r = float(np.clip(np.median(H[-8:, 3]), SHRINK * want, GROW * want))
+        most = min(GROW * want, have[-1][3])  # (a trunk only narrows going up)
+        r = float(np.clip(np.median(H[-8:, 3]), min(SHRINK * want, most), most))
         wide = (0.15 + 0.05 * gap) * f + 0.25 * r
         px, py = near(x, y, lvl, 1.2 * r + wide + 0.5 * f, HALF_FT * fz)
         if len(px) >= MIN_ON:
@@ -80,7 +81,7 @@ def climb(rings, near, units, top_ft: float = 120.0) -> list:
                 and arc >= MIN_ARC
                 and inside <= MAX_INSIDE
                 and clear >= MIN_CLEAR
-                and SHRINK * want <= rr <= GROW * want
+                and SHRINK * want <= rr <= most * 1.0001
             ):
                 have.append((lvl, cx, cy, rr))
                 out.append((lvl, cx, cy, rr, on, arc))

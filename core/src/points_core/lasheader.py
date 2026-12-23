@@ -114,3 +114,16 @@ def fingerprint(path) -> str:
             f.seek(min(int(size * k / 32), max(0, size - block)))
             h.update(f.read(block))
     return h.hexdigest()
+
+
+def copc_times(path) -> tuple | None:
+    """(first, last) of the points' GpsTime, from a COPC file's own info record (the copc 1.0 specification: always
+    the first record after the header), without reading a point. None for any other file."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(589)
+    except OSError:
+        return None
+    if len(head) < 589 or head[:4] != b"LASF" or head[377:381] != b"copc":
+        return None
+    return struct.unpack_from("<2d", head, 429 + 56)
