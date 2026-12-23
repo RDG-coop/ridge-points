@@ -125,6 +125,9 @@ class RidgePointsDock(InputsStep, AssessStep, RunStep, ResultsStep, PostStep, Ad
         if self.task is not None:  # its results belong to the project that was closed
             self.task.cancel()
             self.task = None
+        if self.__dict__.get("photo_task") is not None:
+            self.photo_task.cancel()
+            self.photo_task = None
         self.scan_timer.stop()
         self.building, self.chain, self.last_report, self.follow_trees = False, False, "", False
         self.overall = None
@@ -145,7 +148,7 @@ class RidgePointsDock(InputsStep, AssessStep, RunStep, ResultsStep, PostStep, Ad
         """Forget what Ridge Points saved in this QGIS project and start from the defaults (Fen 261216: "an option
         to start fresh from a file where something has been run previously"; deleting the folders left the old
         settings and warnings in the project). Files on disk are left as they are."""
-        if self.building or self.task is not None or self.__dict__.get("adjust_task") is not None:
+        if self._busy():
             self.say("Stop the run in hand first (Stop), then start fresh.", True)
             return
         text = (

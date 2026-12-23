@@ -1171,6 +1171,127 @@ class PathCorrectionLevelsFirst(unittest.TestCase):
             self.assertLess(after["ground"]["apart_in_p90"], 1.0, after)
 
 
+class GroundPhoto(unittest.TestCase):
+    """Fen 261223: the ground from straight above, from the scanner's own photos. A made-up yard: four coloured
+    quarters, a wall, and photos taken 5 ft up, drawn from where the camera was."""
+
+    K = np.array([[280.0, 0, 480], [0, 280.0, 480], [0, 0, 1]])
+    COLOURS = np.array([[180, 60, 50], [60, 150, 60], [60, 80, 170], [170, 150, 60]], float)
+
+    def _yard(self, tmp, dark=()):
+        from PIL import Image
+        from scipy.spatial.transform import Rotation
+
+        w = Path(tmp) / "House"
+        for d in ("ingest/images", "georeference", "trajectory", "masks", "asmeasured"):
+            (w / d).mkdir(parents=True)
+        (Path(tmp) / "merged").mkdir()
+        (Path(tmp) / "merged" / "DONE.json").write_text(
+            json.dumps({"anchor": "House", "merge": {"scans_in_order": ["House"]}}))
+        np.save(Path(tmp) / "merged" / "transform_House.npy", np.eye(4))
+        (w / "georeference" / "transform.json").write_text(
+            json.dumps({"T_utm_map": np.eye(4).tolist(), "local_origin_utm": [0, 0, 0], "utm_epsg": None}))
+        cam = {"K": self.K.tolist(), "dist": [0, 0, 0, 0], "T_cam_lidar": np.eye(4).tolist(), "width": 960,
+               "height": 960}
+        (w / "ingest" / "calibration.json").write_text(json.dumps({"cameras": {"left": cam}}))
+        Image.fromarray(np.full((960, 960), 255, np.uint8)).save(w / "masks" / "left.png")
+        # the ground every 4 cm, and a wall 2 m high along x = 1.53, from y = -1 to 1
+        g = np.stack(np.meshgrid(np.arange(-6, 6, 0.04), np.arange(-6, 6, 0.04)), -1).reshape(-1, 2)
+        a = np.stack(np.meshgrid(np.arange(-1, 1, 0.03), np.arange(0, 2, 0.03)), -1).reshape(-1, 2)
+        P = np.vstack([np.c_[g, np.zeros(len(g))], np.c_[np.full(len(a), 1.53), a]]).astype("<f4")
+        head = "ply\nformat binary_little_endian 1.0\nelement vertex %d\n" % len(P)
+        head += "".join(f"property float {c}\n" for c in "xyz") + "end_header\n"
+        (w / "asmeasured" / "cloud_asmeasured_local.ply").write_bytes(head.encode() + P.tobytes())
+        # looking straight down (the camera's z is down, its y is the map's -y)
+        down = Rotation.from_matrix(np.diag([1.0, -1, -1]))
+        spots = [(x, y) for x in (-3, -1, 0.5, 3) for y in (-3, -1, 1, 3)]
+        rows, poses = ["stamp,camera,file"], []
+        v, u = np.mgrid[0:960, 0:960]
+        r = np.hypot(u - 480, v - 480)
+        th = r / 280.0
+        d = np.stack([(u - 480) / np.maximum(r, 1e-9) * np.sin(th), (v - 480) / np.maximum(r, 1e-9) * np.sin(th),
+                      np.cos(th)], -1) @ down.as_matrix().T
+        for k, (x, y) in enumerate(spots):
+            t = float(k)
+            poses.append([t, x, y, 1.5, *down.as_quat()])
+            with np.errstate(divide="ignore", invalid="ignore"):
+                far = np.where(d[..., 2] < -0.02, -1.5 / d[..., 2], np.inf)
+                wall = (1.53 - x) / d[..., 0]
+                wy, wz = y + wall * d[..., 1], 1.5 + wall * d[..., 2]
+            hits = (wall > 0) & (wall < far) & (np.abs(wy) < 1) & (wz > 0) & (wz < 2)
+            gx, gy = x + np.where(np.isfinite(far), far, 0) * d[..., 0], y + np.where(np.isfinite(far), far, 0) * d[..., 1]
+            im = self.COLOURS[(gx > 0) * 1 + (gy > 0) * 2]
+            im[hits] = (250, 0, 250)  # the wall: never the ground's colour
+            im[~np.isfinite(far)] = 255
+            if k in dark:
+                im = im * 0.5
+            Image.fromarray(im.astype(np.uint8)).save(w / "ingest" / "images" / f"{k}.png")
+            rows.append(f"{t},left,images/{k}.png")
+        (w / "ingest" / "frames.csv").write_text("\n".join(rows) + "\n")
+        np.savetxt(w / "trajectory" / "poses.tum", poses)
+        # the plan: 10 x 10 m of quarter-metre cells, north up, in the local feet of a site not on the map
+        x, y = np.meshgrid(-5 + (np.arange(40) + 0.5) / 4, 5 - (np.arange(40) + 0.5) / 4)
+        np.savez(Path(tmp) / "plan.npz", x=x / 0.3048, y=y / 0.3048, z=np.zeros_like(x), use=np.ones(x.shape, bool),
+                 per_cell=12, tile=20)
+        return w
+
+    def _photo(self, tmp):
+        env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
+        site = {"scans": {"House": {"work_final": str(Path(tmp) / "House"), "source": {"path": ""}}}}
+        (Path(tmp) / "site.json").write_text(json.dumps(site))
+        import subprocess
+
+        p = subprocess.run([sys.executable, "-m", "points_engine.scan.ground_photo", "--site", tmp, "--plan",
+                            f"{tmp}/plan.npz", "--out", f"{tmp}/out", "--jobs", "2"],
+                           env=env, capture_output=True, text=True)
+        return p
+
+    def test_the_colours_land_where_they_are_and_the_wall_is_left_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._yard(tmp, dark=(0, 5, 10))  # (the camera sets its own exposure)
+            p = self._photo(tmp)
+            self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+            im = np.zeros((480, 480, 4), np.uint8)
+            for f in Path(tmp, "out").glob("tile_*.npy"):
+                a, (r, c) = np.load(f), (int(v) * 12 for v in f.stem.split("_")[1:])
+                im[r:r + a.shape[0], c:c + a.shape[1]] = a
+        seen = im[..., 3] > 0
+        self.assertGreater(seen.mean(), 0.9)
+        x, y = np.meshgrid(-5 + (np.arange(480) + 0.5) / 48, 5 - (np.arange(480) + 0.5) / 48)
+        which = (x > 0) * 1 + (y > 0) * 2
+        rgb = im[..., :3].astype(float)
+        hue = rgb / rgb.sum(-1, keepdims=True).clip(1)
+        want = np.stack([np.median(hue[seen & (which == k)], axis=0) for k in range(4)])
+        near = np.linalg.norm(hue[..., None, :] - want, axis=-1).argmin(-1)
+        off_line = (np.abs(x) > 0.05) & (np.abs(y) > 0.05)  # two inches either side of the colours' edges
+        self.assertGreater((near == which)[seen & off_line].mean(), 0.995)
+        self.assertFalse(seen[(np.abs(x - 1.53) < 0.025) & (np.abs(y) < 0.9)].any())  # where the wall stands
+        magenta = (rgb[..., 0] > 1.8 * rgb[..., 1]) & (rgb[..., 2] > 1.8 * rgb[..., 1]) & seen
+        self.assertLess(magenta.mean(), 0.001)  # nor is it smeared over the ground behind it
+        for k in range(4):  # the dark photos leave no dark patches
+            level = rgb[seen & off_line & (which == k)].mean(-1)
+            self.assertLess(np.percentile(level, 97) / np.percentile(level, 3), 1.12)
+
+    def test_photos_that_were_cleared_and_cant_be_taken_again_are_said(self):
+        from points_engine.jobs import PHOTOS_GONE
+
+        with tempfile.TemporaryDirectory() as tmp:
+            w = self._yard(tmp)
+            (w / "ingest" / PHOTOS_GONE).write_text("")
+            p = self._photo(tmp)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("Connect the drive", p.stderr)
+
+    def test_a_photo_taken_darker_is_made_as_bright_as_the_others(self):
+        from points_engine.scan.ground_photo import solve
+
+        # three photos of the same 400 spots (one sharing few is held back), the second half as bright
+        spots, colour = np.arange(400), np.log(np.full((400, 3), 100.0))
+        g, _spots, n = solve([(spots, colour), (spots, colour + np.log(0.5)), (spots, colour)], 400)
+        self.assertAlmostEqual(float((g[1] - g[0]).mean()), float(np.log(0.5)), delta=0.05)
+        self.assertEqual(int(n.min()), 3)
+
+
 class PathCorrectionFallback(unittest.TestCase):
     """Fen 261216: Farmhouse's main walk doubled its ground by 2 ft; the path correction (D39) runs for a walk that
     doubles itself, and is kept only if its returns then agree better and the held-out ones don't get worse."""

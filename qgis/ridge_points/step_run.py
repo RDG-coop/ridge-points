@@ -438,6 +438,13 @@ class RunStep:
         the ground, buildings and trees. Each part picks up where it left off."""
         if self.building or self.task is not None:
             return
+        if self._busy():
+            self.say(
+                "Something is still running (an adjustment, a scan being placed or the ground photo): wait for it, "
+                "or stop it, first.",
+                True,
+            )
+            return
         if not self.inputs.get("project"):
             self.say("Choose the project folder first (Inputs).", True)
             return
@@ -679,6 +686,7 @@ class RunStep:
         if self.task is not None:
             self.task.cancel()
             self.say("Stopping after the current step…")
+        self.stop_photo()
 
     def _poll(self):
         if self.install_task is not None:

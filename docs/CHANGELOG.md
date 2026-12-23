@@ -4,6 +4,18 @@ What each version did, newest first. Moved out of `docs/STATUS.md` on 2026-12-16
 "Now (x)" headings becoming plain versions). The engine's decisions are in `engine/docs/DECISIONS.md`.
 
 
+## 0.8.9.8 (2026-12-23)
+
+- **A ground photo** (Fen: "a raster in QGIS that is just a geolocated photo of the ground, similar to an ortho image from
+  satellite (but using the scanner photos)"): Post Processing › D. Ground photo › *Make the ground photo*. It lays the
+  scanner's photos on the ground the last run found and saves `<code>_ground_photo.tif` (a GeoTIFF, about half an inch a
+  pixel) beside the final ground scan, then shows it. The photos' brightness is evened out and their seams hidden.
+- **Left empty, not blurred**: what no photo saw well (over about 25 ft from the walk, or edge-on), buildings, and where
+  something stands (cars, trunks, hedges). Low plants are drawn as if they lay flat, and shadows are in it as they fell.
+- It follows adjustments made to the merged scan. One made before the scans were last merged or adjusted says so.
+- Runs are unchanged, and nothing needs to be run again: a site already built and run can have its photo made. When the
+  photos were cleared after the run, they are taken out of the recording again (its drive must be connected).
+
 ## 0.8.9.7 (2026-12-23)
 
 - **A building that crosses the boundary keeps all its points** (Fen: "Keep whole buildings"), up to 60 ft past the line,

@@ -309,3 +309,11 @@ Checked on the workstation (tests, and the panel drawn in QGIS off screen); the 
 6. **After the run**: `Lidar Ground Scan_FeJo/backend/working` is much smaller (its photos are gone); tick
    Advanced › Working files › Keep working files to keep them.
 7. Hover over any control: each says what it does.
+
+## 21. For 0.8.9.8 (261223)
+
+1. Install it and **restart QGIS**. Open a project that was built and run; nothing needs to be run again.
+2. **Post Processing › D. Ground photo › Make the ground photo.** The line under it says how far it is. Afterwards the
+   picture is on the map, the clouds switched off, and `<code>_ground_photo.tif` is beside the final ground scan.
+3. Zoom in on paving: joints should be sharp. Check it against the final ground scan (coloured by *Colour*) at a corner.
+4. Try **Stop** part way: the last picture, if there was one, stays.

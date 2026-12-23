@@ -14,6 +14,7 @@ from qgis.core import (
     QgsApplication,
     QgsPointCloudLayer,
     QgsProject,
+    QgsRasterLayer,
     QgsVectorLayer,
 )
 from qgis.gui import (
@@ -37,6 +38,7 @@ from . import panel_qt
 from .look import (
     PREVIEW,
     _small_circles,
+    _smooth,
 )
 from .parts import (
     POINT_FILTER,
@@ -46,7 +48,7 @@ from .parts import (
 from .points_core import assess, engine
 from .points_core import panel as P
 from .points_core.layout import WORKING
-from .tasks import AdjustTask, LocateTask
+from .tasks import AdjustTask, LocateTask, PhotoTask
 
 
 class PostStep:
@@ -194,6 +196,163 @@ class PostStep:
         )
         lay.addLayout(form)
         self._show_adjustments()
+        self._photo_section()
+
+    # ------------------------------------------------------------------ The ground photo (Fen 261223)
+
+    PHOTO = "Ground photo"
+
+    def _photo_section(self):
+        lay = self.boxes["photo"].layout()
+        lay.addWidget(
+            panel_qt.note_label(
+                "Like a satellite picture, from the scanner's own photos: about half an inch a pixel, placed with "
+                "the scans. Empty where the photos didn't see the ground well, and under buildings, cars and hedges."
+            )
+        )
+        row = QHBoxLayout()
+        self.photo_button = panel_qt.small_button(
+            "Make the ground photo",
+            self.make_photo,
+            "Lay the scanner's photos on the ground the last run found, and save it as a GeoTIFF beside the final "
+            "ground scan. A few minutes; QGIS stays usable. The photos reach about 25 ft from where you walked",
+        )
+        row.addWidget(self.photo_button)
+        self.photo_stop = panel_qt.small_button("Stop", self.stop_photo, "Stop making the ground photo")
+        row.addWidget(self.photo_stop)
+        lay.addLayout(row)
+        self.photo_line = panel_qt.note_label("")
+        lay.addWidget(self.photo_line)
+        self._show_photo_state()
+
+    def _photo_file(self) -> str:
+        """Where this project's ground photo is, or would be ("" without a scans folder)."""
+        from .points_core import groundphoto, names
+
+        folder = self.inputs.get("scan_out") or ""
+        name = self.inputs.get("name") or names.site_of(self._outputs().get("gpkg") or "site")
+        return str(groundphoto.path(folder, name)) if folder else ""
+
+    def _show_photo_state(self, *_a):
+        """Under the button: what is happening, or what there is."""
+        if not hasattr(self, "photo_line"):
+            return
+        from .points_core import groundphoto
+
+        task = self.__dict__.get("photo_task")
+        self.photo_button.setEnabled(task is None)
+        self.photo_stop.setEnabled(task is not None)
+        if task is not None:
+            self.photo_line.setText(f"{task.progress():.0f}%: {task.text}")
+            return
+        f = self._photo_file()
+        if not f or not os.path.isfile(f):
+            self.photo_line.setText("")
+        elif groundphoto.out_of_date(f, self._scan_work()):
+            self.photo_line.setText(
+                f"{P.CAUTION} {Path(f).name} was made before the scans were last merged or adjusted: make it again."
+            )
+        else:
+            self.photo_line.setText(f"Made: {Path(f).name}")
+
+    def make_photo(self, *_a):
+        if self._busy():
+            self.say("Wait for what is running to finish (or stop it) before making the ground photo.", True)
+            return
+        work, out = self._scan_work(), self._outputs()
+        if not self._scan_outputs().get("classify"):
+            self.say("The ground photo is made from a Raven recording's photos: build the scans first (Run).", True)
+            return
+        ground = out.get("ground") or ""
+        if not os.path.isfile(ground):
+            self.say("The ground photo is laid on the ground a run finds, and there is none yet: Run first.", True)
+            return
+        if self.inputs.get("rerun"):
+            self.say(
+                "The scans moved since the last run, so its ground is out of date. Run again (C) first, then make "
+                "the ground photo.",
+                True,
+            )
+            return
+        if not self._let_go():
+            return
+        name = Path(self._photo_file()).name[: -len("_ground_photo.tif")]
+        task = PhotoTask(work, self.inputs["scan_out"], name, ground, out.get("gpkg") or "")
+        self.photo_task = task
+        task.progressChanged.connect(self._show_photo_state)
+        task.taskCompleted.connect(lambda: self._photo_done(task, True))
+        task.taskTerminated.connect(lambda: self._photo_done(task, False))
+        QgsApplication.taskManager().addTask(task)
+        self._refresh_buttons()
+        self._show_photo_state()
+        self.say("Making the ground photo… (a few minutes; QGIS stays usable)")
+
+    def stop_photo(self, *_a):
+        task = self.__dict__.get("photo_task")
+        if task is not None:
+            task.cancel()
+            self.photo_line.setText("Stopping…")
+
+    def _photo_done(self, task, ok):
+        if self.__dict__.get("photo_task") is not task:  # (its project was closed meanwhile)
+            return
+        self.photo_task = None
+        self._take_back()
+        self._refresh_buttons()
+        self._show_photo_state()
+        if not ok:
+            self.say(task.error or "Stopped. Nothing was changed.", True)
+            return
+        made = task.made
+        shown = self._show_photo(made["path"])
+        self._fill_files()
+        text = (
+            f"The ground photo is made: {Path(made['path']).name}, {made['acres']:.2f} acres at "
+            f"{made['pixel_in']:.1f} in a pixel, beside the final ground scan."
+        )
+        if shown:
+            text += " It is on the map now, with this project's point clouds switched off so it can be seen."
+        if made.get("without_photos"):
+            text += f" These scans have no photos to add to it: {', '.join(made['without_photos'])}."
+        self.say(text, not shown)
+
+    def _show_photo(self, path) -> bool:
+        """The new ground photo at once, in the site's group, with the clouds that would cover it switched off."""
+        from .points_core import names
+
+        layer = self._photo_layer(path)
+        if layer is None:
+            self.say(f"QGIS couldn't open {path}.", True)
+            return False
+        proj, root = QgsProject.instance(), QgsProject.instance().layerTreeRoot()
+        name = self.inputs.get("name") or names.site_of(path)
+        group = root.findGroup(f"RidgePoints: {name}") or root.insertGroup(0, f"RidgePoints: {name}")
+        at = 0
+        for node in group.findLayers():
+            was = node.layer()
+            if isinstance(was, QgsPointCloudLayer):
+                node.setItemVisibilityChecked(False)
+            elif was is not None and was.name().startswith(self.PHOTO):
+                proj.removeMapLayer(was.id())
+        for i, node in enumerate(group.children()):  # over the grounds, under what was found
+            if node.name().startswith("Ground"):
+                at = i
+                break
+            at = i if node.name() == self.ADVANCED else i + 1
+        proj.addMapLayer(layer, False)
+        group.insertLayer(at, layer)
+        return True
+
+    def _photo_layer(self, path):
+        """The ground photo as a layer (bilinear, as the grounds), its name saying when it is out of date."""
+        from .points_core import groundphoto
+
+        old = groundphoto.out_of_date(path, self._scan_work())
+        layer = QgsRasterLayer(path, self.PHOTO + (" (made before the scans last changed)" if old else ""))
+        if not layer.isValid():
+            return None
+        _smooth(layer)
+        return layer
 
     # ------------------------------------------------------------------ Locate individual scans (Fen 261220)
 
@@ -723,6 +882,7 @@ class PostStep:
 
     def _busy(self) -> bool:
         tasks = (self.task, getattr(self, "adjust_task", None), getattr(self, "locate_task", None))
+        tasks += (self.__dict__.get("photo_task"),)
         return bool(self.building) or any(t is not None for t in tasks)
 
     def show_unplaced(self):
@@ -838,7 +998,7 @@ class PostStep:
         from .points_core.lasheader import read_header
         from .points_core.units import crs_units
 
-        if self.building or self.task is not None or getattr(self, "adjust_task", None) is not None:
+        if self._busy():
             self.say("Wait for the run in hand to finish (or stop it) before shearing the scan.", True)
             return
         folder, work, name = self.inputs.get("scan_out") or "", self._scan_work(), self.inputs.get("name") or ""
@@ -991,7 +1151,7 @@ class PostStep:
 
         if not points:
             return
-        if self.building or self.task is not None or getattr(self, "adjust_task", None) is not None:
+        if self._busy():
             self.say("Wait for the run in hand to finish (or stop it) before adjusting the scan.", True)
             return
         folder, work, name = self.inputs.get("scan_out") or "", self._scan_work(), self.inputs.get("name") or ""
@@ -1035,6 +1195,7 @@ class PostStep:
         then, self.adjust_then = getattr(self, "adjust_then", None), None
         self._refresh_buttons()
         self._show_adjustments()
+        self._show_photo_state()  # (one made before is out of date now)
         if not ok:
             self._take_back()
             self.say(task.error or "The adjustment was stopped; the scans are as they were.", True)
@@ -1109,6 +1270,7 @@ class PostStep:
         self.inputs["rerun"] = True
         self._save()
         self._show_adjustments()
+        self._show_photo_state()
         self.__dict__.pop("let_go", None)
         self.load_results()
         self.say(f"Undone: {n} files are as the scan engine made them. Press Run to find things on them again.")

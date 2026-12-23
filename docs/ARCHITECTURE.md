@@ -408,6 +408,14 @@ engine (`planes`, `mesh`, `texture`, `splat_dataset`, `splats`). Fen's review (2
 buildings good; thin objects, cars and vegetation poor; the splat "ok, not amazing". Splats need
 a graphics card.
 
+**The ground photo** (0.8.9.8; `groundphoto.py` in the core, `scan/ground_photo.py` in the engine) is not parked: a button
+under Post Processing. The plugin writes the last run's ground, without its buildings, taken back through any adjustments
+to where the merge put the scans. The engine looks each half-inch pixel up in the photos that saw it: near enough, not
+edge-on, and with no measured point in between. One brightness factor per photo and colour makes the photos agree; the
+fine detail then comes from the best photo of each spot and the broad colour from the best four, so seams don't show. The
+plugin writes the GeoTIFF (empty where nothing was seen well) with, in it, a mark of the merge and adjustments it was
+made from. The photos are taken out of the recording again if they were cleared, and cleared again afterwards.
+
 ### 5.7 Future (noted, not in 0.8)
 
 - A **difference cloud**: what changed between the airborne scan and the ground-based scans.
@@ -447,7 +455,7 @@ In each folder the files on top are the ones a person opens; everything else is 
 |---|---|---|
 | The project's own | `Ridge Points to Ridge_<code>_<YYMMDD>.gpkg`, `Drawn Buildings_<code>.gpkg` (a person's) | |
 | `Lidar Air Scan_<code>` | `<code>_air_scan_FINAL.copc.laz`, the two grounds, style files, `README.txt` | `details/` (change map, flags, weight, the run's record), `working/` |
-| `Lidar Ground Scan_<code>` | `<code>_ground_scan_FINAL.copc.laz`, `<code>_scan_paths.gpkg`, style files, `README.txt`, `mesh/`, `splat/`, `Transform Points/` (points picked in the panel) | the every-point cloud, the merged scans unclassified and smoothed, `scans/`, `not placed/`, `quality/`, `working/` |
+| `Lidar Ground Scan_<code>` | `<code>_ground_scan_FINAL.copc.laz`, `<code>_scan_paths.gpkg`, `<code>_ground_photo.tif` (when made), style files, `README.txt`, `mesh/`, `splat/`, `Transform Points/` (points picked in the panel) | the every-point cloud, the merged scans unclassified and smoothed, `scans/`, `not placed/`, `quality/`, `working/` |
 
 - **`backend/working/` is what lets a run resume and skip finished steps** (principle 8). After a run that
   finishes, the results' working files are deleted, and from the ground scans' build the photos taken out of
@@ -525,7 +533,7 @@ where something needs attention; the checks of the last run go when a new one st
 | **3: Assess Inputs** | Each scan in bold with what is known of it, how each recording was walked against the field guide |
 | **4: Run** | During a run, "Step 3 of 10: …" and about how long is left (`overall.py`); the status; Run (Resume, Run New), Pause, Stop; the bar over the whole run |
 | **5: Results** | The files, Load the results (the final clouds and the two grounds; the Categories file's layers in a group of their own; the rest under Advanced; only the clouds switched on), Clear working files |
-| **6: Post Processing** | **A. Locate individual scans** (every built scan is listed, those the merge left out first: transform points for one of them, picked on it written by itself in its local feet, or for the merged scan itself when nothing has a place on the map yet; Preview, Remerge, which moves only the scans previewed; the new merged scan is then shown; where a walk still doubles itself, its later pass left out over a chosen amount, as a last resort); **B. Adjust merged ground scan** (transform points, Undo, shear to the airborne ground; the adjusted scan is then shown); **C. Adjust categories** (Run again, colour the clouds, trees, drawn buildings) |
+| **6: Post Processing** | **A. Locate individual scans** (every built scan is listed, those the merge left out first: transform points for one of them, picked on it written by itself in its local feet, or for the merged scan itself when nothing has a place on the map yet; Preview, Remerge, which moves only the scans previewed; the new merged scan is then shown; where a walk still doubles itself, its later pass left out over a chosen amount, as a last resort); **B. Adjust merged ground scan** (transform points, Undo, shear to the airborne ground; the adjusted scan is then shown); **C. Adjust categories** (Run again, colour the clouds, trees, drawn buildings); **D. Ground photo** (made in the background, saved and shown; section 5.6) |
 | **Advanced** | Diagnostics, Dependencies, Working files, Field guide, updating |
 
 - **The panel's code is one module per step** (`step_inputs.py` … `step_advanced.py`), mixed into the dock;

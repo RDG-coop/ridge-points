@@ -105,6 +105,7 @@ class ResultsStep:
         ("scan", "classify", "The ground scans, placed and merged, not classified"),
         ("scan", "smoothed", "The ground scans, smoothed, not classified (for looking at)"),
         ("scan", "paths", "Where each scan was walked"),
+        ("photo", "photo", "The ground from above, from the scanner's photos (a map picture)"),
         ("found", "gpkg", "Everything categorized: trees, buildings, roofs and walls (the file Ridge reads)"),
         ("found", "ground", "The ground the heights are measured from"),
         ("found", "state_cloud", "The airborne scan, labelled"),
@@ -113,7 +114,8 @@ class ResultsStep:
     def _files(self) -> list:
         """[(what it is, path)] of the files that are there now, the ones to use first."""
         scan, found = self._scan_outputs(), self._outputs()
-        rows = [(what, (scan if src == "scan" else found).get(key)) for src, key, what in self.FILES]
+        where = {"scan": scan, "found": found, "photo": {"photo": self._photo_file()}}
+        rows = [(what, where[src].get(key)) for src, key, what in self.FILES]
         rows = [
             ("THE FINAL ground scan: labelled, thin walls", v)
             for k, v in sorted(found.items())
@@ -226,6 +228,12 @@ class ResultsStep:
             lyr = QgsPointCloudLayer(cloud, f"Ground scans: {Path(cloud).name}", "pdal")
             if lyr.isValid():
                 put(lyr, group, True)
+                added += 1
+        photo = self._photo_file()
+        if photo and os.path.isfile(photo):
+            lyr = self._photo_layer(photo)
+            if lyr is not None:
+                put(lyr, group)
                 added += 1
         grounds = (  # (Fen 261220: the combined ground and the airborne ground alone, and what the scans changed)
             ("ground", "Ground (combined: build terrain from this)", "hillshade", group),

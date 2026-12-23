@@ -3,7 +3,10 @@
 Where things stand, on one page. Open issues on GitHub are the backlog (labels `bug`, `watch`, `future`,
 `needs Fen`). What each version did: `docs/CHANGELOG.md`. Decisions: `docs/DECISIONS.md`.
 
-## Now (0.8.9.7, built 2026-12-23)
+## Now (0.8.9.8, built 2026-12-23)
+
+0.8.9.8: a ground photo, a map picture made from the scanner's own photos (Post Processing › D). Made and looked at on all of
+Farmhouse (two recordings), and shown in QGIS off screen; not yet on Fen's Mac or on Windows.
 
 0.8.9.7: buildings that cross the boundary keep all their points, and the final ground cloud is cut at the boundary. Tried
 on Farmhouse with a boundary through the barn; not yet on Fen's Mac.
